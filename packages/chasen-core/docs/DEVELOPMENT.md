@@ -1,7 +1,7 @@
 # Development and Testing
 
 Use Zig 0.17.1 and a repository checkout. The fetched library package excludes
-`examples/` and `docs/`; run development commands from the cloned repository.
+`examples/` and `docs/`; run development commands from `packages/chasen-core` in the cloned repository.
 Interactive examples need a terminal. Automated Linux PTY tests create their own
 pseudo terminals and do not need an interactive CI session.
 
@@ -19,8 +19,8 @@ Use `test` to compile and run tests, and `check-examples`
 to compile all standard examples, including the foreground-command and task
 cancellation apps. `check-io-threaded` runs the standard-Io smoke test.
 `check-runtime-wasm` compiles a small runtime-only API usage check; it is not a
-browser execution test. The optional `anim_transition` example needs a local
-`chasen-anim` checkout and is not part of `check-examples`:
+browser execution test. The optional `anim_transition` example uses the sibling `chasen-anim` package
+when `-Dchasen-anim-path` is supplied:
 
 ```sh
 zig build check-anim_transition -Dchasen-anim-path=../chasen-anim
@@ -112,8 +112,8 @@ zig build check-osc52-ownership -Dtarget=aarch64-macos
 On macOS hosts, explicit macOS targets (such as
 `-Dtarget=aarch64-macos.15.0 -Dcpu=baseline`) resolve the active macOS SDK
 framework and library paths via `xcrun --sdk macosx --show-sdk-path`
-automatically for executables and tests that directly import the `chasen`
-module, including downstream consumers. Consumers linking `chasen` indirectly
+automatically for executables and tests that directly import the `chasen_core`
+module, including downstream consumers. Consumers linking `chasen_core` indirectly
 through a static library (`linkLibrary`) still need SDK framework and library
 paths on the final linked artifact, because Zig does not propagate module
 search paths across static libraries. Native macOS builds
@@ -123,19 +123,18 @@ an explicit macOS `-Dtarget` do not run this extra SDK lookup in Chasen's
 
 ## CI Coverage
 
-[CI configuration](../.github/workflows/ci.yml) runs independent jobs on
+[CI configuration](../../../.github/workflows/ci.yml) runs independent jobs on
 `ubuntu-24.04` and `macos-26` with Zig 0.17.1. The matrix uses `fail-fast: false`,
 so a failure on one OS does not cancel the other job. Both jobs run:
 
 1. `zig build test --summary all`, with `TMPDIR` set to `${{ runner.temp }}`
 2. `zig build check-io-threaded --summary all`
-3. `zig build check-examples --summary all`
+3. `zig build check-examples -Dchasen-anim-path=../chasen-anim --summary all`
 
 Both jobs run the OSC 52 ownership executable as part of `test`. The Linux job
 also runs the real PTY integration tests included in `test`.
 The macOS job runs native unit/consumer tests and the example checks; the
-Linux-only PTY gates remain excluded there. CI does not currently run Windows
-or `check-runtime-wasm`.
+Linux-only PTY gates remain excluded there. Both jobs also compile the runtime-only WebAssembly check.
 
 For unit tests that queue effects without running the terminal, initialize
 `TestCtx` in place with `tc.init(std.testing.allocator, std.testing.io)` and defer

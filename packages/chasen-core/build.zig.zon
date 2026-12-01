@@ -1,7 +1,7 @@
 .{
-    .name = .chasen,
-    .version = "0.1.6",
-    .fingerprint = 0xf14d75094947f996, // Changing this has security and trust implications.
+    .name = .chasen_core,
+    .version = "0.2.0",
+    .fingerprint = 0x12bc09e4f691a86f, // Changing this has security and trust implications.
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
         .vaxis = .{
@@ -15,6 +15,8 @@
         "build.zig.zon",
         "src",
         "test",
+        "examples",
+        "docs",
         "LICENSE",
         "README.md",
     },

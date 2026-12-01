@@ -23,7 +23,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "vaxis", .module = vaxis.module("vaxis") },
         },
     };
-    const mod = b.addModule("chasen", module_options);
+    const mod = b.addModule("chasen_core", module_options);
     if (target.result.os.tag == .macos) {
         mod.linkFramework("CoreServices", .{});
         mod.linkFramework("CoreFoundation", .{});

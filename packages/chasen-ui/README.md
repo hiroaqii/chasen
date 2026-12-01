@@ -47,7 +47,7 @@ region.
 From your application's Zig project:
 
 ```sh
-zig fetch --save git+https://github.com/hiroaqii/chasen-ui.git
+zig fetch --save https://github.com/hiroaqii/chasen/releases/download/chasen-ui-v0.2.0/chasen-ui-0.2.0.tar.gz
 ```
 
 Add the dependency to `build.zig`. This complete example builds `src/main.zig`.
@@ -64,7 +64,7 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
-    const chasen_dep = ui_dep.builder.dependency("chasen", .{
+    const chasen_dep = ui_dep.builder.dependency("chasen_core", .{
         .target = target,
         .optimize = optimize,
     });
@@ -77,7 +77,7 @@ pub fn build(b: *std.Build) void {
             .target = target,
             .optimize = optimize,
             .imports = &.{
-                .{ .name = "chasen", .module = chasen_dep.module("chasen") },
+                .{ .name = "chasen", .module = chasen_dep.module("chasen_core") },
                 .{ .name = "chasen_ui", .module = ui_dep.module("chasen_ui") },
             },
         }),
@@ -86,11 +86,9 @@ pub fn build(b: *std.Build) void {
 }
 ```
 
-The main `chasen_ui` module depends on Chasen. For the optional
-`chasen_ui_graphics` module, see [Loading Indicators](docs/LOADING_INDICATORS.md).
-The package build currently resolves graphics and animation dependencies even
-when the application imports only `chasen_ui`; the main source module does not
-import either package.
+The default build uses `chasen-core`. To add graphics-backed components, pass your UI dependency to
+`@import("chasen_ui").graphicsAdapter(ui_dep)` in `build.zig`. See the
+[loading indicator guide](docs/LOADING_INDICATORS.md) for a complete example.
 
 ## How It Fits With Chasen
 
@@ -226,7 +224,7 @@ rendering; use frame-owned copies for text generated during `view`.
 
 ## Recommended Starting Examples
 
-From the `chasen-ui` checkout, run `zig build run-<name>`:
+From `packages/chasen-ui`, run `zig build run-<name>` for the basic examples:
 
 | Example | Demonstrates |
 | --- | --- |
@@ -245,7 +243,7 @@ zig build check-examples
 zig build --help
 ```
 
-The loading gallery uses `chasen_graphics` and `chasen_anim`. Its controls,
+Run the loading gallery with `zig build -Dintegrations=true run-loading_indicators`. Its controls,
 sizes, and timing policy are in [Loading Indicators](docs/LOADING_INDICATORS.md).
 
 ## Development
@@ -257,8 +255,7 @@ zig build check-examples
 ```
 
 See [Development](docs/DEVELOPMENT.md) for focused test commands, optional
-example dependencies, and the source map. Dependencies are fetched from the public
-Git URLs pinned in `build.zig.zon`; no sibling checkouts are required.
+example dependencies, and the source map.
 
 ## License
 

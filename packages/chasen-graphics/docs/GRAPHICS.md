@@ -4,7 +4,7 @@
 
 The helpers below belong to `chasen_graphics`, except for the Chasen adapter
 functions in [Terminal Images](#terminal-images). In code snippets, `graphics`
-refers to `@import("chasen_graphics")`. Run build commands from the repository root.
+refers to `@import("chasen_graphics")`. Run build commands from `packages/chasen-graphics`.
 
 - [Glyphs](#glyphs)
 - [Blocks](#blocks)
@@ -232,15 +232,15 @@ until Chasen exposes matching terminal image options.
 Run the optional Chasen adapter tests:
 
 ```sh
-zig build check-chasen-adapter
+zig build -Dchasen-adapter=true check-chasen-adapter
 ```
 
 Build the terminal image example:
 
 ```sh
-zig build check-terminal-image
+zig build -Dchasen-adapter=true check-terminal-image
 ```
 
 The [terminal image example](../examples/terminal_image/main.zig) generates a sample
-PNG and displays it through Chasen. Run `zig build run-terminal-image` in a
+PNG and displays it through Chasen. Run `zig build -Dchasen-adapter=true run-terminal-image` in a
 terminal with Kitty graphics support; press `q` to exit.

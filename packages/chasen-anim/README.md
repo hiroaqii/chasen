@@ -21,7 +21,7 @@ transition state, not a scheduler or ready-made visual effects.
 
 The application owns time and frame scheduling. `chasen-anim` turns a frame or
 phase into values; a renderer or a package such as
-[chasen-graphics](https://github.com/hiroaqii/chasen-graphics) turns those values
+[chasen-graphics](https://github.com/hiroaqii/chasen/tree/main/packages/chasen-graphics) turns those values
 into output. Chasen is not required to use this package.
 
 ## Installation
@@ -29,7 +29,7 @@ into output. Chasen is not required to use this package.
 From your application's Zig project:
 
 ```sh
-zig fetch --save git+https://github.com/hiroaqii/chasen-anim.git
+zig fetch --save https://github.com/hiroaqii/chasen/releases/download/chasen-anim-v0.2.0/chasen-anim-0.2.0.tar.gz
 ```
 
 Add the dependency to `build.zig`. This complete example builds `src/main.zig`:
@@ -118,7 +118,7 @@ These examples print animation values; they do not start a terminal UI:
 - [blink](examples/blink/main.zig)
 - [wave](examples/wave/main.zig)
 
-Run examples from this repository:
+Run examples from `packages/chasen-anim`:
 
 ```sh
 zig build run-transition
@@ -130,7 +130,7 @@ zig build run-wave
 
 ## Development
 
-Run tests and build all five examples from a repository checkout:
+Run tests and build all five examples from the same directory:
 
 ```sh
 zig build test check-examples --summary all

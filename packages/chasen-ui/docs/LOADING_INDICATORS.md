@@ -3,7 +3,7 @@
 Run the gallery (64x24 minimum; 80x24 recommended):
 
 ```sh
-zig build run-loading_indicators
+zig build -Dintegrations=true run-loading_indicators
 ```
 
 The gallery starts with all five animations at their minimum 1x1-cell size.
@@ -31,11 +31,10 @@ center to outer dots before fading. Labels are additional text, outside that cel
 Multiline indicators live in the **optional** `chasen_ui_graphics` module.
 The main `chasen_ui` module does not import graphics or anim. The adapter uses
 `chasen_graphics`; the gallery also uses `chasen_anim`. In the
-[README build example](../README.md#installation), register the adapter before
-`b.installArtifact(exe)` using the same UI dependency:
+[README build example](../README.md#installation), register the adapter on the same UI dependency before `b.installArtifact(exe)`:
 
 ```zig
-exe.root_module.addImport("chasen_ui_graphics", ui_dep.module("chasen_ui_graphics"));
+exe.root_module.addImport("chasen_ui_graphics", @import("chasen_ui").graphicsAdapter(ui_dep));
 ```
 
 Then draw into an app-positioned, dedicated child Surface:
@@ -61,7 +60,6 @@ must outlive the component and render. Low-intensity cells add the terminal dim
 attribute. Unicode Braille/block coverage, dim appearance, and circle proportions
 depend on the terminal font (circles assume cells twice as tall as wide).
 
-Focused checks: `zig build test-loading-indicator test-loading_indicators`.
-The gallery is included in `check-examples`, and its tests in `test`. These
-commands automatically resolve the graphics and animation dependencies.
+Run both focused checks with `zig build -Dintegrations=true test-loading-indicator test-loading_indicators`.
+With integrations enabled, `check-examples` builds the gallery and `test` runs its tests.
 See [Development](DEVELOPMENT.md) for the dependency and check matrix.

@@ -1,6 +1,6 @@
-# Chasen (茶筅)
+# Chasen Core (茶筅)
 
-Chasen is a small-core Zig TUI runtime with Elm-inspired flow and explicit effects.
+`chasen-core` is the Chasen TUI runtime for Zig with Elm-inspired flow and explicit effects.
 
 It provides a typed application loop, explicit runtime effects, and immediate
 cell-based drawing through `Surface`. It does not try to be a batteries-included
@@ -53,11 +53,6 @@ removing entries runs their cleanup but retains arena memory until store
 deinitialization. See [state ownership patterns](docs/AUTHORING_COMPONENTS.md#componentstatestore)
 for direct fields and screen-scoped stores.
 
-For example, [`chasen-ui`](https://github.com/hiroaqii/chasen-ui),
-[`chasen-anim`](https://github.com/hiroaqii/chasen-anim), and
-[`chasen-graphics`](https://github.com/hiroaqii/chasen-graphics) are optional
-packages layered above the core.
-
 ## Requirements
 
 - Zig **0.17.1**, the version used by CI. Compatibility with newer versions is not guaranteed.
@@ -67,7 +62,7 @@ packages layered above the core.
 From your application's Zig project:
 
 ```sh
-zig fetch --save git+https://github.com/hiroaqii/chasen.git
+zig fetch --save https://github.com/hiroaqii/chasen/releases/download/chasen-core-v0.2.0/chasen-core-0.2.0.tar.gz
 ```
 
 Add the dependency to `build.zig`. This complete example builds `src/main.zig`:
@@ -78,7 +73,7 @@ const std = @import("std");
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
-    const chasen = b.dependency("chasen", .{
+    const chasen = b.dependency("chasen_core", .{
         .target = target,
         .optimize = optimize,
     });
@@ -88,7 +83,7 @@ pub fn build(b: *std.Build) void {
             .root_source_file = b.path("src/main.zig"),
             .target = target,
             .optimize = optimize,
-            .imports = &.{.{ .name = "chasen", .module = chasen.module("chasen") }},
+            .imports = &.{.{ .name = "chasen", .module = chasen.module("chasen_core") }},
         }),
     });
     b.installArtifact(exe);
@@ -232,7 +227,7 @@ library package:
 
 ```sh
 git clone https://github.com/hiroaqii/chasen.git
-cd chasen
+cd chasen/packages/chasen-core
 zig build run-counter
 ```
 
@@ -253,7 +248,7 @@ Run any standard example with `zig build run-<name>`:
 | `runtime_stats`, `runtime_trace` | Runtime instrumentation callbacks |
 
 Build all standard examples with `zig build check-examples`. The optional
-`anim_transition` example needs a separate local `chasen-anim` checkout:
+`anim_transition` example uses the sibling `chasen-anim` package:
 
 ```sh
 zig build run-anim_transition -Dchasen-anim-path=../chasen-anim
@@ -261,7 +256,7 @@ zig build run-anim_transition -Dchasen-anim-path=../chasen-anim
 
 ## Development and Testing
 
-From a repository checkout:
+Run these commands from `packages/chasen-core` in the repository checkout.
 
 ```sh
 TMPDIR="${TMPDIR:-/tmp}" zig build test
@@ -284,9 +279,9 @@ See [Development and Testing](docs/DEVELOPMENT.md) for focused commands and CI c
 
 ## Extension Packages
 
-- [chasen-ui](https://github.com/hiroaqii/chasen-ui): layout helpers and reusable UI primitives.
-- [chasen-anim](https://github.com/hiroaqii/chasen-anim): animation timing and transition math.
-- [chasen-graphics](https://github.com/hiroaqii/chasen-graphics): image decoding and terminal image adapters.
+- [chasen-ui](../chasen-ui): layout helpers and reusable UI primitives.
+- [chasen-anim](../chasen-anim): animation timing and transition math.
+- [chasen-graphics](../chasen-graphics): image decoding and terminal image adapters.
 
 These packages are optional. Applications can build directly on `Surface`.
 

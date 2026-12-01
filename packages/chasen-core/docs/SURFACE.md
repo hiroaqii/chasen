@@ -163,7 +163,7 @@ overlays, and previews without requiring a framework-owned component tree.
 
 > [!NOTE]
 > For larger layouts, use
-> [`chasen-ui.layout`](https://github.com/hiroaqii/chasen-ui) helpers to compute
+> [`chasen-ui.layout`](../../chasen-ui) helpers to compute
 > these `Rect` values. Chasen core keeps layout explicit, but real apps do not
 > need to hand-write every rectangle calculation. `chasen-ui.layout` provides
 > small allocation-free helpers while the app still owns layout policy and

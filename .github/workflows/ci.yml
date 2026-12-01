@@ -14,13 +14,29 @@ concurrency:
 
 jobs:
   test:
-    name: Zig 0.17.1 (${{ matrix.os }})
+    name: ${{ matrix.suite.check }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-26]
+        suite:
+          - check: Zig 0.17.1
+            directory: packages/chasen-core
+            command: zig build test check-io-threaded check-examples check-runtime-wasm -Dchasen-anim-path=../chasen-anim --summary all
+          - check: Chasen UI
+            directory: packages/chasen-ui
+            command: zig build test check-examples -Dintegrations=true --summary all
+          - check: Chasen Anim
+            directory: packages/chasen-anim
+            command: zig build test check-examples --summary all
+          - check: Chasen Graphics
+            directory: packages/chasen-graphics
+            command: zig build test check-chasen-adapter check-terminal-image run-braille-mask -Dchasen-adapter=true --summary all
+          - check: Chasen
+            directory: .
+            command: zig build test-facade --summary all
 
     steps:
       - name: Checkout
@@ -34,12 +50,11 @@ jobs:
           version: 0.17.1
 
       - name: Test
+        working-directory: ${{ matrix.suite.directory }}
         env:
           TMPDIR: ${{ runner.temp }}
-        run: zig build test --summary all
+        run: ${{ matrix.suite.command }}
 
-      - name: Check Io.Threaded example
-        run: zig build check-io-threaded --summary all
-
-      - name: Check examples
-        run: zig build check-examples --summary all
+      - name: Test installation from release archives
+        if: runner.os == 'Linux' && matrix.suite.directory == '.'
+        run: python3 scripts/smoke-release.py

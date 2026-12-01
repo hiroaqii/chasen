@@ -1,9 +1,9 @@
 # Authoring Components
 
 This document describes the current component authoring contract for Chasen
-packages such as [`chasen-ui`](https://github.com/hiroaqii/chasen-ui),
-[`chasen-anim`](https://github.com/hiroaqii/chasen-anim),
-[`chasen-graphics`](https://github.com/hiroaqii/chasen-graphics), and
+packages such as [`chasen-ui`](../../chasen-ui),
+[`chasen-anim`](../../chasen-anim),
+[`chasen-graphics`](../../chasen-graphics), and
 third-party component libraries.
 
 Chasen intentionally keeps the core small. A component is not a framework-owned

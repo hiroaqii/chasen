@@ -13,35 +13,29 @@ mean the main UI module imports graphics or animation.
 | `rating`, `badge`, `alert` examples | `chasen_graphics` for glyph presets |
 | `animated_feedback`, `loading_indicators` examples | `chasen_anim` and `chasen_graphics` |
 
-Chasen, chasen-anim, and chasen-graphics are fetched from public Git URLs pinned
-by commit and hash in [build.zig.zon](../build.zig.zon). No sibling checkouts or
-private repository tokens are required. Update the URL revision and hash together
-when changing a dependency.
-
-The current pins correspond to Chasen v0.1.6, chasen-anim v0.1.3, and
-chasen-graphics v0.1.5.
-The package build requests both lazy dependencies even for core-only builds;
-their optional status describes the source modules, not an offline build mode.
+The checkout builds against the sibling packages under `packages/`. Release
+archives pin the matching package archives by URL and hash. Use `-Dgraphics=true`
+for the graphics adapter and glyph examples. Use `-Dintegrations=true` for all
+optional modules, examples, and tests.
 
 ## Build and Test
 
-Run from the `chasen-ui` checkout:
+Run from `packages/chasen-ui`:
 
 ```sh
-zig build test
-zig build check-examples
+zig build test check-examples
+zig build -Dintegrations=true test check-examples
 ```
 
-`test` runs core module, terminal-serialization, loading-adapter, and gallery
-tests. `check-examples` compiles all 40 component and integration examples. These
-steps do not launch interactive galleries. `zig build` without a named step does
-not substitute for either check.
+The first command runs the UI module and terminal-serialization tests and builds
+the basic examples. The second also runs the loading-adapter and gallery tests
+and compiles the optional examples.
 
 Focused checks:
 
 ```sh
 zig build test-terminal-serialization
-zig build test-loading-indicator test-loading_indicators
+zig build -Dintegrations=true test-loading-indicator test-loading_indicators
 zig build check-panel
 zig build run-panel
 zig build --help
@@ -56,16 +50,12 @@ silently skip the adapter or integration examples.
 
 For drawing assertions without an interactive terminal, use
 `chasen.testing.TestSurface`; see the component
-source tests and [Chasen's component authoring guide](https://github.com/hiroaqii/chasen/blob/v0.1.6/docs/AUTHORING_COMPONENTS.md).
+source tests and [Chasen's component authoring guide](https://github.com/hiroaqii/chasen/blob/main/packages/chasen-core/docs/AUTHORING_COMPONENTS.md).
 
 ## Continuous Integration
 
-The [CI workflow](https://github.com/hiroaqii/chasen-ui/blob/main/.github/workflows/ci.yml) runs on pushes, pull requests,
-and manual dispatch. It uses Ubuntu, macOS, and Zig 0.17.1 to run `zig build test` and
-`zig build check-examples`, including the graphics adapter and integration
-examples. Zig resolves the dependencies from `build.zig.zon`; the workflow
-only checks out chasen-ui. Fork pull requests can run the same checks without
-a dependency access secret.
+The [monorepo CI workflow](https://github.com/hiroaqii/chasen/tree/main/.github/workflows)
+checks the UI together with the packages in the same checkout on Linux and macOS.
 
 ## Source Map
 

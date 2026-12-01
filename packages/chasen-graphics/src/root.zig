@@ -14,10 +14,10 @@ pub const terminal = @import("terminal.zig");
 /// `chasen-graphics` starts as a std-only package. Later modules may integrate
 /// with Chasen `Surface` types, but pure glyph/block data should stay usable
 /// without pulling in the Chasen runtime.
-pub const version = "0.1.0";
+pub const version = "0.2.0";
 
 test "chasen-graphics root imports" {
-    try std.testing.expectEqualStrings("0.1.0", version);
+    try std.testing.expectEqualStrings("0.2.0", version);
     try std.testing.expect(@hasDecl(@This(), "glyph"));
     try std.testing.expect(@hasDecl(@This(), "blocks"));
     try std.testing.expect(@hasDecl(@This(), "ascii"));

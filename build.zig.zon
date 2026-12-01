@@ -1,0 +1,13 @@
+.{
+    .name = .chasen,
+    .version = "0.2.0",
+    .fingerprint = 0xf14d75094947f996,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .chasen_core = .{ .path = "packages/chasen-core" },
+        .chasen_ui = .{ .path = "packages/chasen-ui" },
+        .chasen_anim = .{ .path = "packages/chasen-anim" },
+        .chasen_graphics = .{ .path = "packages/chasen-graphics" },
+    },
+    .paths = .{ "build.zig", "build.zig.zon", "src", "examples", "packages", "LICENSE", "README.md" },
+}

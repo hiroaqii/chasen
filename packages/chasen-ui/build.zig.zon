@@ -1,25 +1,22 @@
 .{
     .name = .chasen_ui,
-    .version = "0.1.6",
+    .version = "0.2.0",
     .fingerprint = 0xab736f306b123b01, // Changing this has security and trust implications.
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
-        .chasen = .{
-            .url = "git+https://github.com/hiroaqii/chasen.git#4aac7b54c273fa513eeed98b377756adfa6f5d16",
-            .hash = "chasen-0.1.6-lvlHSeAbDAAVXP8Kqg01dfGFYalQSbw0pGgfdDVGRCuq",
+        .chasen_core = .{
+            .path = "../chasen-core",
         },
         // Used by integration examples. The chasen-ui module itself remains
         // independent of animation helpers.
         .chasen_anim = .{
-            .url = "git+https://github.com/hiroaqii/chasen-anim.git#e90a580f8a24d392a1c9553c46278543390d9136",
-            .hash = "chasen_anim-0.1.3-EKZpPqD-AADyFTjWQLYTPCkvLo7Y4z2jbqNnTjt2snyW",
+            .path = "../chasen-anim",
             .lazy = true,
         },
         // Used by the optional graphics adapter and integration examples.
         // The main chasen_ui module remains independent of graphics.
         .chasen_graphics = .{
-            .url = "git+https://github.com/hiroaqii/chasen-graphics.git#4ce19739fcf9935f907fef7d22a83eed1d1243d8",
-            .hash = "chasen_graphics-0.1.5-VJW4uhlgAwAGO84AOi7Mv10tyJjRs0gRXu8Oc-Y7KnBe",
+            .path = "../chasen-graphics",
             .lazy = true,
         },
     },

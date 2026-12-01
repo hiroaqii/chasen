@@ -659,7 +659,7 @@ cell-based mouse coordinates by default, and opt-in Kitty keyboard support
 
 ## Browser / Wasm Boundary
 
-The package exports `chasen_runtime` separately from the terminal `chasen` module.
+The package exports `chasen_runtime` separately from the terminal `chasen_core` module.
 It exposes backend-independent Ctx, ownership, stats, trace, and effect-policy
 types. `zig build check-runtime-wasm` compiles a small usage check for
 `wasm32-freestanding`; it does not validate a browser renderer or every API.

@@ -46,17 +46,15 @@ Out of scope:
 | `chasen_graphics` | Glyphs, loading indicators, pixel/image helpers, and terminal image policy | Zig standard library |
 | `chasen_graphics_chasen` | Image loaders and placement conversion for Chasen | `chasen_graphics` and Chasen |
 
-The package build resolves Chasen from a fixed Git commit and hash in
-[build.zig.zon](build.zig.zon); no sibling checkout is required. The build
-currently resolves this dependency even when running core tests, while the
-core source module itself remains independent of Chasen.
+Default builds use the Zig standard library alone. Enabling the image adapter also
+resolves `chasen-core`.
 
 ## Installation
 
 From your application's Zig project:
 
 ```sh
-zig fetch --save git+https://github.com/hiroaqii/chasen-graphics.git
+zig fetch --save https://github.com/hiroaqii/chasen/releases/download/chasen-graphics-v0.2.0/chasen-graphics-0.2.0.tar.gz
 ```
 
 Add the dependency to `build.zig`. This complete example builds `src/main.zig`
@@ -87,17 +85,16 @@ pub fn build(b: *std.Build) void {
 
 ### Optional Chasen adapter
 
-For a Chasen application, insert the following before `b.installArtifact(exe)`
-in the example above. Obtain Chasen from the graphics dependency so the
-application and adapter use the same Chasen module:
+Before `b.installArtifact(exe)`, use the graphics dependency to resolve the
+optional adapter and its matching runtime module:
 
 ```zig
-const chasen = graphics.builder.lazyDependency("chasen", .{
+const chasen = graphics.builder.dependency("chasen_core", .{
     .target = target,
     .optimize = optimize,
-}) orelse return;
-exe.root_module.addImport("chasen", chasen.module("chasen"));
-exe.root_module.addImport("chasen_graphics_chasen", graphics.module("chasen_graphics_chasen"));
+});
+exe.root_module.addImport("chasen", chasen.module("chasen_core"));
+exe.root_module.addImport("chasen_graphics_chasen", @import("chasen_graphics").chasenAdapter(graphics));
 exe.use_llvm = true;
 exe.use_lld = if (target.result.os.tag == .linux) true else null;
 ```
@@ -135,7 +132,7 @@ pub fn main() void {
 }
 ```
 
-Use [chasen-anim](https://github.com/hiroaqii/chasen-anim) for frame counters,
+Use [chasen-anim](https://github.com/hiroaqii/chasen/tree/main/packages/chasen-anim) for frame counters,
 phases, or easing if needed. It is not a dependency of this package.
 
 ## API Guide
@@ -151,7 +148,7 @@ behavior:
 
 ## Development
 
-From a repository checkout, run core tests:
+Run the core tests from `packages/chasen-graphics`:
 
 ```sh
 zig build test
@@ -161,20 +158,14 @@ Run core and Chasen adapter tests, build the terminal image example, and run
 the Braille mask example:
 
 ```sh
-zig build test check-chasen-adapter check-terminal-image run-braille-mask --summary all
+zig build -Dchasen-adapter=true test check-chasen-adapter check-terminal-image run-braille-mask --summary all
 ```
 
 The command above compiles the terminal image example without launching it.
 Displaying it requires an interactive terminal with Kitty graphics support.
 The Braille mask example prints text and can run without an interactive terminal.
 
-`test` covers the core module; Chasen adapter tests are a separate step.
-The core module can also be tested without evaluating the package build or
-fetching Chasen:
-
-```sh
-zig test src/root.zig
-```
+The `test` step covers the graphics module. Enable the adapter to run its own tests.
 
 ## License
 
