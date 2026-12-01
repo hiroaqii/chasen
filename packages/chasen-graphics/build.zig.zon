@@ -1,0 +1,23 @@
+.{
+    .name = .chasen_graphics,
+    .version = "0.1.5",
+    .fingerprint = 0x5d080e92bab89554, // Changing this has security and trust implications.
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        // Used by the optional Chasen adapter; the core module is std-only.
+        .chasen = .{
+            .url = "git+https://github.com/hiroaqii/chasen.git#4aac7b54c273fa513eeed98b377756adfa6f5d16",
+            .hash = "chasen-0.1.6-lvlHSeAbDAAVXP8Kqg01dfGFYalQSbw0pGgfdDVGRCuq",
+            .lazy = true,
+        },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+        "examples",
+        "docs",
+        "LICENSE",
+        "README.md",
+    },
+}
