@@ -132,7 +132,7 @@ pub fn main() void {
 }
 ```
 
-Use [chasen-anim](https://github.com/hiroaqii/chasen/tree/main/packages/chasen-anim) for frame counters,
+Use [chasen-anim](../chasen-anim) for frame counters,
 phases, or easing if needed. It is not a dependency of this package.
 
 ## API Guide

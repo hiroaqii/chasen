@@ -50,11 +50,11 @@ silently skip the adapter or integration examples.
 
 For drawing assertions without an interactive terminal, use
 `chasen.testing.TestSurface`; see the component
-source tests and [Chasen's component authoring guide](https://github.com/hiroaqii/chasen/blob/main/packages/chasen-core/docs/AUTHORING_COMPONENTS.md).
+source tests and [Chasen's component authoring guide](../../chasen-core/docs/AUTHORING_COMPONENTS.md).
 
 ## Continuous Integration
 
-The [monorepo CI workflow](https://github.com/hiroaqii/chasen/tree/main/.github/workflows)
+The [monorepo CI workflow](../../../.github/workflows)
 checks the UI together with the packages in the same checkout on Linux and macOS.
 
 ## Source Map

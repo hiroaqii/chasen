@@ -19,10 +19,10 @@ from urllib.request import urlopen
 from release_snapshot import export_snapshot
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_URL = (
-    "https://github.com/hiroaqii/chasen/releases/download/"
-    "{name}-v{version}/{name}-{version}.tar.gz"
-)
+REPOSITORY_URL = "https://github.com/hiroaqii/chasen"
+DEFAULT_URL = REPOSITORY_URL + "/releases/download/{name}-v{version}/{name}-{version}.tar.gz"
+# Repository docs use inline Markdown links with unescaped relative paths.
+MARKDOWN_PATH = re.compile(r"(?<=\]\()(?!/)[\w./-]+(?=[#)])")
 # The repository manifests use literal paths, never expressions.
 PATH_LIST = re.compile(r'\.paths\s*=\s*\.\{(?P<paths>[^}]*)\}', re.DOTALL)
 DEPENDENCY_PATH = re.compile(r'\.path\s*=\s*"([^"\\]+)"')
@@ -42,14 +42,29 @@ def included_paths(manifest, is_facade):
     return manifest, paths
 
 
-def make_archive(output, source, paths, manifest):
+def archive_markdown(file, included, repo, tag):
+    def link(match):
+        target = (file.parent / match[0]).resolve()
+        if any(target.is_relative_to(path) for path in included):
+            return match[0]
+        if not target.is_relative_to(repo) or not target.exists():
+            raise ValueError(f"{file.relative_to(repo)}: missing documentation target {match[0]}")
+        view = "tree" if target.is_dir() else "blob"
+        return f"{REPOSITORY_URL}/{view}/{tag}/{target.relative_to(repo).as_posix()}"
+
+    return MARKDOWN_PATH.sub(link, file.read_bytes().decode()).encode()
+
+
+def make_archive(output, package, manifest, repo, tag):
     files = set()
-    for item in paths:
-        path = source / item
+    included = []
+    for item in package.paths:
+        path = package.source / item
         if not item or ".." in Path(item).parts or Path(item).is_absolute():
             raise ValueError(f"unexpected package path: {item!r}")
         if not path.exists():
             raise FileNotFoundError(path)
+        included.append(path)
         if path.is_dir():
             files.update(p for p in path.rglob("*") if p.is_file())
         else:
@@ -59,10 +74,15 @@ def make_archive(output, source, paths, manifest):
         filename="", mode="wb", fileobj=stream, mtime=0
     ) as compressed, tarfile.open(fileobj=compressed, mode="w") as archive:
         for file in sorted(files):
-            name = file.relative_to(source).as_posix()
+            name = file.relative_to(package.source).as_posix()
             if file.is_symlink():
                 raise ValueError(f"unexpected symlink in package: {file}")
-            data = manifest.encode() if name == "build.zig.zon" else file.read_bytes()
+            if name == "build.zig.zon":
+                data = manifest.encode()
+            elif file.suffix == ".md":
+                data = archive_markdown(file, included, repo, tag)
+            else:
+                data = file.read_bytes()
             info = tarfile.TarInfo(name)
             info.size = len(data)
             info.mode = 0o755 if file.stat().st_mode & 0o111 else 0o644
@@ -196,7 +216,7 @@ def build_archives(output, url_template, ref, names):
 
                 manifest = DEPENDENCY_PATH.sub(publish_path, package.manifest)
                 candidate = work / filename
-                make_archive(candidate, package.source, package.paths, manifest)
+                make_archive(candidate, package, manifest, root, f"{name}-v{version}")
                 asset = describe_archive(candidate, url, name, version, work, env)
                 if existing:
                     if asset.digest != existing.digest:

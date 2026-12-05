@@ -21,7 +21,7 @@ transition state, not a scheduler or ready-made visual effects.
 
 The application owns time and frame scheduling. `chasen-anim` turns a frame or
 phase into values; a renderer or a package such as
-[chasen-graphics](https://github.com/hiroaqii/chasen/tree/main/packages/chasen-graphics) turns those values
+[chasen-graphics](../chasen-graphics) turns those values
 into output. Chasen is not required to use this package.
 
 ## Installation

@@ -2,14 +2,16 @@
 """Fetch and compile each release archive from an isolated consumer project."""
 
 import os
+import posixpath
 from pathlib import Path
 import re
 import subprocess
 import sys
 import tarfile
 import tempfile
+from urllib.parse import unquote, urlsplit
 
-from release_fixture import create_fixture, serve_archives
+from release_fixture import BASELINE, create_fixture, serve_archives
 
 # Expected *Chasen* packages fetched for each normal consumer import.
 CASES = {
@@ -27,6 +29,37 @@ CASES = {
     if (pkg.Surface != pkg.core.Surface) @compileError("mismatched core types");""",
     ),
 }
+
+
+def check_documentation(repo, archive, name):
+    tag = f"{name}-v{BASELINE}"
+    github = "https://github.com/hiroaqii/chasen"
+    expected = {
+        "chasen": {("README.md", "examples/hello.zig"),
+                   ("README.md", f"{github}/blob/{tag}/packages/chasen-core/docs/RUNTIME.md")},
+        "chasen-core": {("README.md", f"{github}/tree/{tag}/packages/chasen-ui"),
+                        ("docs/DEVELOPMENT.md", f"{github}/blob/{tag}/.github/workflows/ci.yml")},
+    }.get(name, set())
+    with tarfile.open(archive) as tar:
+        paths = set(tar.getnames())
+        for doc in sorted(p for p in paths if p.endswith(".md")):
+            for link in re.findall(r"\]\(([^()\s]+)\)", tar.extractfile(doc).read().decode()):
+                expected.discard((doc, link))
+                url = urlsplit(link)
+                release = re.fullmatch(r"/hiroaqii/chasen/(blob|tree)/([^/]+-v[^/]+)/(.+)", url.path)
+                if url.netloc == "github.com" and release:
+                    kind, ref, path = release.groups()
+                    actual = subprocess.check_output(
+                        ["git", "cat-file", "-t", f"{ref}:{unquote(path)}"], cwd=repo, text=True,
+                    ).strip()
+                    if ref != tag or kind != actual:
+                        raise AssertionError(f"{archive.name}/{doc}: incorrect release link {link}")
+                elif not url.netloc and not url.scheme and url.path:
+                    path = posixpath.normpath(posixpath.join(posixpath.dirname(doc), unquote(url.path)))
+                    if path not in paths and not any(p.startswith(path + "/") for p in paths):
+                        raise AssertionError(f"{archive.name}/{doc}: missing local target {link}")
+    if expected:
+        raise AssertionError(f"{archive.name}: missing documentation links {sorted(expected)}")
 
 
 def init_project(directory, env):
@@ -109,6 +142,8 @@ def main():
         work = Path(temporary)
         source = work / "repo"
         create_fixture(source)
+        for name in CASES:
+            subprocess.run(["git", "tag", f"{name}-v{BASELINE}"], cwd=source, check=True)
         releases = work / "releases"
         with serve_archives(releases) as (server, base):
             cache = work / "cache"
@@ -124,6 +159,9 @@ def main():
                 archives[name] = path.name
             if archives.keys() != CASES.keys():
                 raise RuntimeError(f"unexpected release assets: {archives}")
+
+            for name in CASES:
+                check_documentation(source, releases / archives[name], name)
 
             for name, (dependencies, checks) in CASES.items():
                 # Keep compiler and third-party downloads between runs, but verify every
