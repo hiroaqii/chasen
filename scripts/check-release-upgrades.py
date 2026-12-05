@@ -9,6 +9,7 @@ import runpy
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 from urllib.request import urlopen
 
@@ -118,6 +119,14 @@ def publish_upgrades(registry):
     commit(repo, "Try to upgrade core before UI and graphics support it")
     archives["chasen"] = "chasen-0.2.1.tar.gz"
     registry.publish([archives["chasen"]], packages=["chasen"], ref="chasen-v0.2.1")
+    with tarfile.open(registry.published / archives["chasen"]) as archive:
+        readme = archive.extractfile("README.md").read().decode()
+    guides = [("chasen-core", BASELINE, "RUNTIME"), ("chasen-ui", "0.2.1", "COMPONENTS")]
+    for package, version, guide in guides:
+        tag = f"{package}-v{version}"
+        link = f"https://github.com/hiroaqii/chasen/blob/{tag}/packages/{package}/docs/{guide}.md"
+        if f"]({link})" not in readme:
+            raise AssertionError(f"missing pinned guide in {archives['chasen']}: {link}")
     registry.expect_failure("chasen", "must use the same chasen-core as the umbrella")
     registry.check_published_bytes()
     return archives

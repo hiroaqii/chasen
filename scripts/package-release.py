@@ -42,15 +42,20 @@ def included_paths(manifest, is_facade):
     return manifest, paths
 
 
-def archive_markdown(file, included, repo, tag):
+def archive_markdown(file, included, repo, tag, pins):
     def link(match):
         target = (file.parent / match[0]).resolve()
         if any(target.is_relative_to(path) for path in included):
             return match[0]
         if not target.is_relative_to(repo) or not target.exists():
             raise ValueError(f"{file.relative_to(repo)}: missing documentation target {match[0]}")
+        ref = tag
+        for dep, version in pins.items():
+            if target.is_relative_to(repo / "packages" / dep):
+                ref = f"{dep}-v{version}"
+                break
         view = "tree" if target.is_dir() else "blob"
-        return f"{REPOSITORY_URL}/{view}/{tag}/{target.relative_to(repo).as_posix()}"
+        return f"{REPOSITORY_URL}/{view}/{ref}/{target.relative_to(repo).as_posix()}"
 
     return MARKDOWN_PATH.sub(link, file.read_bytes().decode()).encode()
 
@@ -80,7 +85,7 @@ def make_archive(output, package, manifest, repo, tag):
             if name == "build.zig.zon":
                 data = manifest.encode()
             elif file.suffix == ".md":
-                data = archive_markdown(file, included, repo, tag)
+                data = archive_markdown(file, included, repo, tag, package.pins)
             else:
                 data = file.read_bytes()
             info = tarfile.TarInfo(name)

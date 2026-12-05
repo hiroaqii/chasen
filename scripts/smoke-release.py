@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Fetch and compile each release archive from an isolated consumer project."""
 
+import json
 import os
 import posixpath
 from pathlib import Path
@@ -33,10 +34,11 @@ CASES = {
 
 def check_documentation(repo, archive, name):
     tag = f"{name}-v{BASELINE}"
+    pins = json.loads((repo / "release-pins.json").read_text())[name]
     github = "https://github.com/hiroaqii/chasen"
+    runtime = f"{github}/blob/chasen-core-v{BASELINE}/packages/chasen-core/docs/RUNTIME.md"
     expected = {
-        "chasen": {("README.md", "examples/hello.zig"),
-                   ("README.md", f"{github}/blob/{tag}/packages/chasen-core/docs/RUNTIME.md")},
+        "chasen": {("README.md", "examples/hello.zig"), ("README.md", runtime)},
         "chasen-core": {("README.md", f"{github}/tree/{tag}/packages/chasen-ui"),
                         ("docs/DEVELOPMENT.md", f"{github}/blob/{tag}/.github/workflows/ci.yml")},
     }.get(name, set())
@@ -49,10 +51,14 @@ def check_documentation(repo, archive, name):
                 release = re.fullmatch(r"/hiroaqii/chasen/(blob|tree)/([^/]+-v[^/]+)/(.+)", url.path)
                 if url.netloc == "github.com" and release:
                     kind, ref, path = release.groups()
+                    package = re.match(r"packages/([^/]+)(?:/|$)", path)
+                    expected_ref = tag
+                    if package and package[1] in pins:
+                        expected_ref = f"{package[1]}-v{pins[package[1]]}"
                     actual = subprocess.check_output(
                         ["git", "cat-file", "-t", f"{ref}:{unquote(path)}"], cwd=repo, text=True,
                     ).strip()
-                    if ref != tag or kind != actual:
+                    if ref != expected_ref or kind != actual:
                         raise AssertionError(f"{archive.name}/{doc}: incorrect release link {link}")
                 elif not url.netloc and not url.scheme and url.path:
                     path = posixpath.normpath(posixpath.join(posixpath.dirname(doc), unquote(url.path)))
