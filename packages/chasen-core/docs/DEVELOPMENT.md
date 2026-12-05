@@ -1,7 +1,8 @@
 # Development and Testing
 
-Use Zig 0.17.1 and a repository checkout. The fetched library package excludes
-`examples/` and `docs/`; run development commands from `packages/chasen-core` in the cloned repository.
+Use Zig 0.17.1. Run the following commands from `packages/chasen-core` in a
+repository checkout or from an extracted core release archive. The archive
+includes `test/`, `examples/` and `docs/`.
 Interactive examples need a terminal. Automated Linux PTY tests create their own
 pseudo terminals and do not need an interactive CI session.
 

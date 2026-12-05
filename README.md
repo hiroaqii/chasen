@@ -48,12 +48,72 @@ UI components) and `chasen.graphics_chasen` (terminal image loaders).
 | [chasen-anim](packages/chasen-anim) | Compute animation frames and transitions | Zig standard library |
 | [chasen-graphics](packages/chasen-graphics) | Decode images and generate terminal graphics | Zig standard library |
 
-Each package can also be installed from its own release archive. If your app
-imports multiple modules separately, update the dependencies together when
-moving from 0.1.x so all of them share the same core and `Surface` type.
+Each package can also be installed from its own release archive. When moving
+from 0.1.x, update any libraries that expose Chasen types to use the same core.
 The [runtime guide](packages/chasen-core/docs/RUNTIME.md) describes the app
 lifecycle. The [component guide](packages/chasen-ui/docs/COMPONENTS.md) covers
 input, drawing and composing UI components.
+
+## Write a widget for Chasen applications
+
+A widget can depend on `chasen-ui` alone and return a `chasen_ui.Label` to an
+application that imports `chasen`. In the widget's `build.zig.zon`, pin the UI
+archive and hash used by the application's Chasen release. For local development,
+point the widget's UI dependency at `packages/chasen-ui` in the same checkout
+the application uses for `chasen`.
+
+Zig gives dependencies with different build arguments distinct module identities.
+Forward the same explicit target and optimization mode at each level, including
+native Debug builds. For example, the widget can export a `status_widget` module.
+
+```zig
+const std = @import("std");
+
+pub fn build(b: *std.Build) void {
+    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{});
+    const ui = b.dependency("chasen_ui", .{ .target = target, .optimize = optimize });
+    const widget = b.addModule("status_widget", .{
+        .root_source_file = b.path("src/root.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    widget.addImport("chasen_ui", ui.module("chasen_ui"));
+}
+```
+
+The widget's `src/root.zig` can then expose a label.
+
+```zig
+const ui = @import("chasen_ui");
+
+pub fn statusLabel(text: []const u8) ui.Label {
+    return ui.Label.init(.{ .text = text });
+}
+```
+
+In the application's `build.zig`, import both modules into the executable.
+
+```zig
+const options = .{ .target = target, .optimize = optimize };
+exe.root_module.addImport("chasen", b.dependency("chasen", options).module("chasen"));
+const widget = b.dependency("status_widget", options);
+exe.root_module.addImport("status_widget", widget.module("status_widget"));
+```
+
+The application's view can draw the returned value on its `*chasen.Surface`.
+
+```zig
+const label: chasen.ui.Label = @import("status_widget").statusLabel("Ready");
+label.view(surface, .{});
+```
+
+For graphics-backed widgets, attach an adapter to the same dependency instance
+in the widget's `build.zig`. Use `@import("chasen_ui").graphicsAdapter(ui)` for
+`chasen_ui_graphics` or `@import("chasen_graphics").chasenAdapter(graphics)`
+for `chasen_graphics_chasen`. Pass the resulting module to `widget.addImport`.
+The umbrella already exposes both through `chasen.ui_graphics` and
+`chasen.graphics_chasen`.
 
 ## Development and releases
 
@@ -63,19 +123,39 @@ Package-specific commands, including optional adapters and examples, are documen
 package's README. The monorepo uses relative paths during development so a
 change to the runtime can be tested against its consumers in the same checkout.
 
-Each package starts at 0.2.0 in this layout and has its own version and release
-tag, e.g. `chasen-v0.2.0` and `chasen-ui-v0.2.0`. A tag identifies the
-repository snapshot for one package. Keep past 0.1.x releases at their original
-URLs.
+Each package has its own version in `build.zig.zon` and its own release tag,
+such as `chasen-v0.2.0` or `chasen-ui-v0.2.0`. The checkout's
+`release-pins.json` records which version of each dependency to put in a
+package's archive, including dependencies used by adapters and examples.
+Keep each published asset at its original URL with its original contents.
+
+To release a UI fix, bump the UI manifest and commit the change. Build the
+archive from that commit and attach it to the corresponding UI release tag:
 
 ```sh
-python3 scripts/package-release.py --output release
-python3 scripts/smoke-release.py
+python3 scripts/package-release.py --package chasen-ui --ref HEAD --output release
 ```
 
-The packaging command builds a separate source archive for each package. It
-replaces local dependency paths with the corresponding release URLs and Zig
-hashes. The smoke test installs from a local HTTP server and builds a fresh
-consumer. For a release, attach each versioned archive to the matching tag in
-this repository. For 0.2.0, make the core and animation archives available first,
-then graphics, UI and the application package.
+The existing `chasen` release keeps its original UI. To adopt the new UI later,
+change the UI version under `"chasen"` in `release-pins.json`, bump the root
+manifest, commit, then build and publish the umbrella:
+
+```sh
+python3 scripts/package-release.py --package chasen --ref HEAD --output release
+```
+
+The packager downloads pinned dependencies from their release URLs and records
+their Zig hashes. It rejects changes to an already published package/version.
+When adopting a new core in the umbrella, select UI and graphics releases
+that use the same core, so shared types such as `Surface` remain compatible.
+Pass `--package` more than once to prepare dependent releases together.
+For the first 0.2.0 release, omit it to generate all five archives in one run.
+Upload core and animation first, then graphics, UI and the umbrella. An
+individual tag can also be passed to `--ref` to reproduce its archive.
+
+Run the release checks with Zig 0.17.1 and Python 3.12:
+
+```sh
+python3 scripts/smoke-release.py
+python3 scripts/check-release-upgrades.py
+```

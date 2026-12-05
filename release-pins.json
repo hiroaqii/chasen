@@ -1,0 +1,18 @@
+{
+  "chasen": {
+    "chasen-core": "0.2.0",
+    "chasen-ui": "0.2.0",
+    "chasen-anim": "0.2.0",
+    "chasen-graphics": "0.2.0"
+  },
+  "chasen-core": {},
+  "chasen-ui": {
+    "chasen-core": "0.2.0",
+    "chasen-anim": "0.2.0",
+    "chasen-graphics": "0.2.0"
+  },
+  "chasen-anim": {},
+  "chasen-graphics": {
+    "chasen-core": "0.2.0"
+  }
+}

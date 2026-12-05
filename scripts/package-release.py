@@ -2,15 +2,21 @@
 """Build source archives with external, content-addressed Zig dependencies."""
 
 import argparse
+from dataclasses import dataclass
 import gzip
 import io
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tarfile
 import tempfile
+from urllib.error import HTTPError
+from urllib.request import urlopen
+
+from release_snapshot import export_snapshot
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_URL = (
@@ -63,51 +69,153 @@ def make_archive(output, source, paths, manifest):
             archive.addfile(info, io.BytesIO(data))
 
 
-def build_archives(output, url_template):
-    manifests = {
-        path.parent: path.read_text()
-        for path in [*(ROOT / "packages").glob("*/build.zig.zon"), ROOT / "build.zig.zon"]
-    }
-    built = {}
+@dataclass
+class Package:
+    source: Path
+    manifest: str
+    paths: list
+    version: str
+    refs: dict  # relative path in build.zig.zon -> package name
+    pins: dict  # package name -> selected release version
+
+
+def read_packages(root):
+    pins = json.loads((root / "release-pins.json").read_text())
+    sources = {root: "chasen"}
+    sources.update({p.parent: p.parent.name for p in (root / "packages").glob("*/build.zig.zon")})
+    if set(pins) != set(sources.values()):
+        raise ValueError("release-pins.json must have one entry per package")
+    packages = {}
+    for source, name in sources.items():
+        manifest, paths = included_paths((source / "build.zig.zon").read_text(), source == root)
+        refs = {}
+        for path in DEPENDENCY_PATH.findall(manifest):
+            dep = (source / path).resolve()
+            if dep not in sources:
+                raise ValueError(f"{name}: unknown local package {path}")
+            refs[path] = sources[dep]
+        if set(pins[name]) != set(refs.values()):
+            raise ValueError(f"{name}: release-pins.json must pin exactly {sorted(refs.values())}")
+        version = VERSION.search(manifest)[1]
+        for v in [version, *pins[name].values()]:
+            if not isinstance(v, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.+-]+)?", v):
+                raise ValueError(f"{name}: invalid release version {v!r}")
+        packages[name] = Package(source, manifest, paths, version, refs, pins[name])
+    return packages
+
+
+@dataclass
+class Asset:
+    url: str
+    digest: str
+    manifest: str
+    file: Path
+
+
+def describe_archive(path, url, name, version, work, env):
+    with tarfile.open(path, "r:gz") as archive:
+        try:
+            info = archive.getmember("build.zig.zon")
+        except KeyError:
+            raise ValueError(f"missing build.zig.zon in {url}") from None
+        if not info.isfile():
+            raise ValueError(f"expected a manifest file in {url}")
+        manifest = archive.extractfile(info).read().decode()
+    digest = subprocess.check_output(
+        ["zig", "fetch", str(path)], cwd=work, env=env, text=True
+    ).strip()
+    actual_version = VERSION.search(manifest)
+    if (not digest.startswith(name.replace("-", "_") + "-") or not actual_version
+            or actual_version[1] != version):
+        raise ValueError(f"{path.name} does not contain the expected {name} {version}")
+    return Asset(url, digest, manifest, path)
+
+
+def fetch_published(path, url, name, version, work, env):
+    try:
+        response = urlopen(url, timeout=60)
+    except HTTPError as err:
+        if err.code == 404:
+            return None
+        raise
+    with response, path.open("wb") as stream:
+        shutil.copyfileobj(response, stream)
+    return describe_archive(path, url, name, version, work, env)
+
+
+def check_shared_modules(deps):
+    # The umbrella enables both adapters. Each of these edges exposes a module
+    # also imported directly by the umbrella. UI's example-only anim pin does not.
+    for owner, shared in [("chasen-ui", "chasen-core"), ("chasen-ui", "chasen-graphics"),
+                          ("chasen-graphics", "chasen-core")]:
+        key = shared.replace("-", "_")
+        entry = re.search(rf'\.{key}\s*=\s*\.\{{([^}}]*)\}}', deps[owner].manifest)
+        digest = re.search(r'\.hash\s*=\s*"([^"]+)"', entry[1]) if entry else None
+        if not digest or digest[1] != deps[shared].digest:
+            raise ValueError(f"chasen: {owner} must use the same {shared} as the umbrella; "
+                             f"select compatible releases in release-pins.json")
+
+
+def build_archives(output, url_template, ref, names):
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".chasen-release-", dir=output) as tmp:
-        # Hash exactly what users fetch. Keep cache population out of both the checkout and
-        # the user's package cache, including when building an unpublished development version.
         work = Path(tmp)
-        env = {**os.environ, "ZIG_GLOBAL_CACHE_DIR": str(work / "cache"),
-               "ZIG_LOCAL_PKG_DIR": str(work / "pkg")}
-        while manifests:
-            previous = len(manifests)
-            for source, original in list(manifests.items()):
-                refs = {p: (source / p).resolve() for p in DEPENDENCY_PATH.findall(original)}
-                if missing := set(refs.values()) - (manifests.keys() | built.keys()):
-                    raise ValueError(f"unknown package dependencies for {source}: {missing}")
-                if any(dep not in built for dep in refs.values()):
-                    continue
-                manifest, paths = included_paths(original, source == ROOT)
+        root = work / "source"
+        root.mkdir()
+        export_snapshot(ROOT, ref, root)
+        packages = read_packages(root)
+        selected = set(names or packages)
+        if unknown := selected - packages.keys():
+            raise ValueError(f"unknown packages: {sorted(unknown)}")
+        downloads = work / "published"
+        downloads.mkdir()
+        env = {**os.environ, "ZIG_LOCAL_PKG_DIR": str(work / "pkg")}
+        env.setdefault("ZIG_GLOBAL_CACHE_DIR", str(work / "cache"))
+        resolved = {}
+        visiting = set()
+
+        def resolve(name, version):
+            key = (name, version)
+            if key in resolved:
+                return resolved[key]
+            if key in visiting:
+                raise ValueError(f"cyclic release dependency at {name} {version}")
+            visiting.add(key)
+            filename = f"{name}-{version}.tar.gz"
+            url = url_template.format(name=name, version=version)
+            existing = fetch_published(downloads / filename, url, name, version, work, env)
+            package = packages[name]
+            if name in selected and version == package.version:
+                deps = {dep: resolve(dep, pin) for dep, pin in package.pins.items()}
+                if name == "chasen":
+                    check_shared_modules(deps)
 
                 def publish_path(match):
-                    url, digest = built[refs[match[1]]]
-                    return f".url = {json.dumps(url)}, .hash = {json.dumps(digest)}"
+                    asset = deps[package.refs[match[1]]]
+                    return f".url = {json.dumps(asset.url)}, .hash = {json.dumps(asset.digest)}"
 
-                manifest = DEPENDENCY_PATH.sub(publish_path, manifest)
-                name = "chasen" if source == ROOT else source.name
-                version = VERSION.search(manifest)[1]
-                filename = f"{name}-{version}.tar.gz"
-                archive = work / filename
-                make_archive(archive, source, paths, manifest)
-                digest = subprocess.check_output(
-                    ["zig", "fetch", str(archive)], cwd=work, env=env, text=True
-                ).strip()
-                built[source] = (url_template.format(name=name, version=version), digest)
-                del manifests[source]
-                print(f"{filename}  {digest}", flush=True)
-            if len(manifests) == previous:
-                raise ValueError(f"cyclic local dependencies: {list(manifests)}")
+                manifest = DEPENDENCY_PATH.sub(publish_path, package.manifest)
+                candidate = work / filename
+                make_archive(candidate, package.source, package.paths, manifest)
+                asset = describe_archive(candidate, url, name, version, work, env)
+                if existing:
+                    if asset.digest != existing.digest:
+                        raise ValueError(f"{name} {version} is already published with different "
+                                         f"contents; bump its version before publishing changes")
+                    asset = existing
+            else:
+                if not existing:
+                    raise ValueError(f"missing published dependency {name} {version} at {url}; "
+                                     f"publish that version or select it in the same build")
+                asset = existing
+            resolved[key] = asset
+            visiting.remove(key)
+            return asset
 
-        # Publish outputs only after every archive has been successfully hashed.
-        for archive in sorted(work.glob("*.tar.gz")):
-            archive.replace(output / archive.name)
+        assets = [resolve(name, packages[name].version) for name in sorted(selected)]
+        for asset in assets:
+            asset.file.replace(output / asset.file.name)
+            print(f"{asset.file.name}  {asset.digest}", flush=True)
 
 
 if __name__ == "__main__":
@@ -115,5 +223,10 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--url-template", default=DEFAULT_URL,
                         help="release URL containing {name} and {version}")
+    parser.add_argument("--ref", default="HEAD", help="Git commit or tag to package (default: HEAD)")
+    parser.add_argument("--package", action="append", help="package to build (repeatable; default: all)")
     args = parser.parse_args()
-    build_archives(args.output.resolve(), args.url_template)
+    try:
+        build_archives(args.output.resolve(), args.url_template, args.ref, args.package)
+    except (OSError, ValueError, tarfile.TarError, subprocess.CalledProcessError) as err:
+        parser.exit(1, f"release failed: {err}\n")

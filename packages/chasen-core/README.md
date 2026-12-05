@@ -222,8 +222,8 @@ for target OS requirements and terminal stdio routing.
 
 ## Examples
 
-Clone the repository to run examples; they are not included in the fetched
-library package:
+The core release archive includes the examples. From its extracted directory,
+run `zig build run-counter`. The same example runs from a repository checkout.
 
 ```sh
 git clone https://github.com/hiroaqii/chasen.git
