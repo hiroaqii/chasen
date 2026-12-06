@@ -20,7 +20,7 @@ The [example](examples/hello.zig) draws a `chasen.ui.Label` and handles input wi
 Install the application package from its versioned release archive.
 
 ```sh
-zig fetch --save https://github.com/hiroaqii/chasen/releases/download/chasen-v0.2.0/chasen-0.2.0.tar.gz
+zig fetch --save https://github.com/hiroaqii/chasen/releases/download/chasen-v0.2.1/chasen-0.2.1.tar.gz
 ```
 
 To use a local checkout during development, put

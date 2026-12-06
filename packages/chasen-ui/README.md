@@ -47,7 +47,7 @@ region.
 From your application's Zig project:
 
 ```sh
-zig fetch --save https://github.com/hiroaqii/chasen/releases/download/chasen-ui-v0.2.0/chasen-ui-0.2.0.tar.gz
+zig fetch --save https://github.com/hiroaqii/chasen/releases/download/chasen-ui-v0.2.1/chasen-ui-0.2.1.tar.gz
 ```
 
 Add the dependency to `build.zig`. This complete example builds `src/main.zig`.
