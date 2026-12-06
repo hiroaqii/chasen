@@ -195,15 +195,13 @@ pub const TextArea = struct {
     fn backspace(self: *TextArea) void {
         if (self.cursor == 0) return;
         const range = text_edit.graphemeBeforeOrContaining(self.value.items, self.cursor);
-        self.value.replaceRangeAssumeCapacity(range.start, range.end - range.start, "");
-        self.cursor = range.start;
+        self.cursor = text_edit.deleteRange(&self.value, range);
     }
 
     fn delete(self: *TextArea) void {
         if (self.cursor >= self.value.items.len) return;
         const range = text_edit.graphemeAtOrContaining(self.value.items, self.cursor);
-        self.value.replaceRangeAssumeCapacity(range.start, range.end - range.start, "");
-        self.cursor = range.start;
+        self.cursor = text_edit.deleteRange(&self.value, range);
     }
 
     fn moveVertical(self: *TextArea, direction: enum { up, down }) void {

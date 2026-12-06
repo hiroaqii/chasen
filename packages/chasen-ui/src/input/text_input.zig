@@ -165,15 +165,13 @@ pub const TextInput = struct {
     fn backspace(self: *TextInput) void {
         if (self.cursor == 0) return;
         const range = text_edit.graphemeBeforeOrContaining(self.value.items, self.cursor);
-        self.value.replaceRangeAssumeCapacity(range.start, range.end - range.start, "");
-        self.cursor = range.start;
+        self.cursor = text_edit.deleteRange(&self.value, range);
     }
 
     fn delete(self: *TextInput) void {
         if (self.cursor >= self.value.items.len) return;
         const range = text_edit.graphemeAtOrContaining(self.value.items, self.cursor);
-        self.value.replaceRangeAssumeCapacity(range.start, range.end - range.start, "");
-        self.cursor = range.start;
+        self.cursor = text_edit.deleteRange(&self.value, range);
     }
 
     fn moveLeft(self: *TextInput) void {

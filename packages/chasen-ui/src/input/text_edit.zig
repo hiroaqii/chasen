@@ -38,7 +38,19 @@ pub fn insertBytes(allocator: std.mem.Allocator, value: *std.ArrayList(u8), curs
     if (!std.unicode.utf8ValidateSlice(bytes)) return error.InvalidUtf8;
     const start = insertionBoundary(value.items, cursor);
     try value.insertSlice(allocator, start, bytes);
-    return start + bytes.len;
+    return cursorAfterEdit(value.items, start + bytes.len);
+}
+
+pub fn deleteRange(value: *std.ArrayList(u8), range: GraphemeRange) usize {
+    value.replaceRangeAssumeCapacity(range.start, range.end - range.start, "");
+    return cursorAfterEdit(value.items, range.start);
+}
+
+fn cursorAfterEdit(bytes: []const u8, offset: usize) usize {
+    std.debug.assert(offset <= bytes.len);
+    if (offset == 0 or offset == bytes.len) return offset;
+    // If the edit joined both sides, continue after the whole new grapheme.
+    return nextGraphemeEnd(bytes, offset - 1);
 }
 
 pub fn previousGraphemeStart(bytes: []const u8, index: usize) usize {
@@ -101,6 +113,7 @@ pub fn graphemeAtOrContaining(bytes: []const u8, index: usize) GraphemeRange {
 
 pub fn insertionBoundary(bytes: []const u8, index: usize) usize {
     const target = @min(index, bytes.len);
+    if (target == 0 or target == bytes.len) return target;
     var iter = chasen.text.graphemeIterator(bytes);
     while (iter.next()) |grapheme| {
         const end = grapheme.start + grapheme.len;
@@ -194,4 +207,60 @@ test "inserting invalid or unallocatable text leaves the editor unchanged" {
     try std.testing.expectError(error.OutOfMemory, editor.update(.{ .insert_text = "🇫🇮" }));
     try std.testing.expectEqualStrings("", editor.text());
     try std.testing.expectEqual(0, editor.cursor);
+}
+
+test "text editors place the cursor after a grapheme joined across an insertion" {
+    const ui = @import("../root.zig");
+    inline for (.{ ui.TextInput, ui.TextArea, ui.PasswordInput }) |Editor| {
+        const Case = struct { value: []const u8, msg: Editor.Msg };
+        for ([_]Case{
+            .{ .value = "k👨🔧z", .msg = .{ .insert = 0x200d } },
+            .{ .value = "k🔧z", .msg = .{ .insert_text = "👨\u{200d}" } },
+        }) |case| {
+            var editor = try Editor.init(std.testing.allocator, .{ .value = case.value });
+            defer editor.deinit();
+            try editor.update(.move_left);
+            try editor.update(.move_left);
+            try editor.update(case.msg);
+            try std.testing.expectEqualStrings("k👨‍🔧z", editor.text());
+            const cursor = if (Editor == ui.PasswordInput) editor.input.cursor else editor.cursor;
+            try std.testing.expectEqual("k👨‍🔧".len, cursor);
+
+            try editor.update(.{ .insert = '!' });
+            try std.testing.expectEqualStrings("k👨‍🔧!z", editor.text());
+            try editor.update(.move_left);
+            try editor.update(.backspace);
+            try std.testing.expectEqualStrings("k!z", editor.text());
+        }
+    }
+}
+
+test "text editors keep the cursor on a grapheme boundary after deletion" {
+    const ui = @import("../root.zig");
+    const Case = struct { initial: []const u8, before_cursor: []const u8, after_cursor: []const u8 };
+    const cases = [_]Case{
+        .{ .initial = "🇫-🇮", .before_cursor = "🇫🇮", .after_cursor = "" },
+        .{ .initial = "👨\u{200d}-🔧", .before_cursor = "👨‍🔧", .after_cursor = "" },
+        .{ .initial = "a-b", .before_cursor = "a", .after_cursor = "b" },
+    };
+    inline for (.{ ui.TextInput, ui.TextArea, ui.PasswordInput }) |Editor| {
+        inline for (cases) |case| {
+            const before = "k" ++ case.before_cursor;
+            const after = case.after_cursor ++ "z";
+            for ([_]Editor.Msg{ .backspace, .delete }) |msg| {
+                var editor = try Editor.init(std.testing.allocator, .{ .value = "k" ++ case.initial ++ "z" });
+                defer editor.deinit();
+                try editor.update(.move_left);
+                try editor.update(.move_left);
+                if (msg == .delete) try editor.update(.move_left);
+
+                try editor.update(msg);
+                try std.testing.expectEqualStrings(before ++ after, editor.text());
+                const cursor = if (Editor == ui.PasswordInput) editor.input.cursor else editor.cursor;
+                try std.testing.expectEqual(before.len, cursor);
+                try editor.update(.{ .insert = '!' });
+                try std.testing.expectEqualStrings(before ++ "!" ++ after, editor.text());
+            }
+        }
+    }
 }
