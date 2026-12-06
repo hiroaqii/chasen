@@ -146,13 +146,9 @@ pub const Table = struct {
         };
     }
 
-    /// Return how many rows can be drawn before parent clipping.
+    /// Return the body-row capacity for the default minimal grid.
     pub fn visibleRowCapacity(self: *const Table, height: u16, show_header: bool, show_separator: bool) usize {
-        _ = self;
-        if (height == 0) return 0;
-        const header_rows = headerHeight(show_header, show_separator);
-        if (height <= header_rows) return 0;
-        return height - header_rows;
+        return self.visibleRowCapacityFor(height, show_header, show_separator, .minimal);
     }
 
     /// Return how many body rows can be drawn for a grid mode.
@@ -162,18 +158,22 @@ pub const Table = struct {
     /// separator setting. Use `visibleRowCapacityForOptions` when the table
     /// view uses `ViewOptions.body_separators`.
     pub fn visibleRowCapacityFor(self: *const Table, height: u16, show_header: bool, show_separator: bool, grid: Grid) usize {
-        return switch (grid) {
-            .none, .minimal => self.visibleRowCapacity(height, show_header, show_separator),
-            .full => fullGridVisibleRowCapacity(height, show_header, show_separator, show_separator),
-        };
+        return self.visibleRowCapacityForOptions(height, .{
+            .grid = grid,
+            .show_header = show_header,
+            .show_separator = show_separator,
+            .body_separators = show_separator,
+        });
     }
 
-    /// Return how many body rows can be drawn for a concrete `ViewOptions`.
+    /// Return how many body rows fit at this height, independent of the number
+    /// of rows supplied. A final visible body row can fill the last screen row.
     pub fn visibleRowCapacityForOptions(self: *const Table, height: u16, opts: ViewOptions) usize {
-        return switch (opts.grid) {
-            .none, .minimal => self.visibleRowCapacity(height, opts.show_header, opts.show_separator),
-            .full => fullGridVisibleRowCapacity(height, opts.show_header, opts.show_separator, opts.body_separators),
-        };
+        _ = self;
+        const body_space: usize = height -| rowsBeforeBody(opts);
+        // Full grids draw a body row before each separator or bottom border.
+        if (opts.grid == .full and opts.body_separators) return (body_space + 1) / 2;
+        return body_space;
     }
 
     /// Draw the table into the provided clipped surface region.
@@ -199,7 +199,7 @@ pub const Table = struct {
             if (sink.done()) return;
         }
 
-        if (opts.grid == .minimal and opts.show_header and opts.show_separator) {
+        if (hasHeaderSeparator(opts)) {
             if (sink.nextRow()) |row| drawSeparator(surface, row, self.columns, opts.column_gap, opts.separator_style, width);
             if (sink.done()) return;
         }
@@ -212,11 +212,10 @@ pub const Table = struct {
 
     /// Return the number of rendered terminal rows for these view options.
     pub fn renderedRowCountForOptions(self: *const Table, opts: ViewOptions) usize {
-        return switch (opts.grid) {
-            .none => (if (opts.show_header) @as(usize, 1) else 0) + self.rows.len,
-            .minimal => (if (opts.show_header) @as(usize, if (opts.show_separator) 2 else 1) else 0) + self.rows.len,
-            .full => fullGridRenderedRowCount(self.rows.len, opts.show_header, opts.show_separator, opts.body_separators),
-        };
+        const rows = rowsBeforeBody(opts) + self.rows.len;
+        if (opts.grid != .full) return rows;
+        const separators = if (opts.body_separators) self.rows.len -| 1 else 0;
+        return rows + separators + 1; // bottom border
     }
 };
 
@@ -270,26 +269,15 @@ fn fullGridWidth(columns: []const Table.Column) u16 {
     return width;
 }
 
-fn headerHeight(show_header: bool, show_separator: bool) u16 {
-    if (!show_header) return 0;
-    return if (show_separator) 2 else 1;
+fn hasHeaderSeparator(opts: Table.ViewOptions) bool {
+    return opts.show_header and opts.show_separator and opts.grid != .none;
 }
 
-fn fullGridVisibleRowCapacity(height: u16, show_header: bool, show_separator: bool, body_separators: bool) usize {
-    if (height <= 1) return 0;
-    const header_rows: u16 = if (!show_header) 0 else if (show_separator) 2 else 1;
-    if (height <= 1 + header_rows) return 0;
-    const body_space = height - 1 - header_rows;
-    return if (body_separators) body_space / 2 else body_space;
-}
-
-fn fullGridRenderedRowCount(row_count: usize, show_header: bool, show_separator: bool, body_separators: bool) usize {
-    var count: usize = 1; // top border
-    if (show_header) count += if (show_separator) 2 else 1;
-    count += row_count;
-    if (row_count == 0) return count + 1; // bottom border
-    if (body_separators and row_count > 1) count += row_count - 1;
-    return count + 1; // bottom border
+fn rowsBeforeBody(opts: Table.ViewOptions) u16 {
+    var rows: u16 = @intFromBool(opts.grid == .full); // top border
+    if (opts.show_header) rows += 1;
+    if (hasHeaderSeparator(opts)) rows += 1;
+    return rows;
 }
 
 fn drawFullGrid(
@@ -310,7 +298,7 @@ fn drawFullGrid(
     if (opts.show_header) {
         if (sink.nextRow()) |row| drawGridContentRow(surface, row, columns, null, opts.grid_style, opts.separator_style, opts.header_style, opts.cell_padding, max_width);
         if (sink.done()) return;
-        if (opts.show_separator) {
+        if (hasHeaderSeparator(opts)) {
             if (sink.nextRow()) |row| drawGridLine(surface, row, columns, opts.grid_style, .middle, opts.separator_style, max_width);
             if (sink.done()) return;
         }
@@ -623,6 +611,67 @@ test "Table visibleRowCapacityForOptions accounts for body separators" {
         .show_separator = true,
         .body_separators = false,
     }));
+    const max_height = std.math.maxInt(u16);
+    try std.testing.expectEqual(max_height - 1, table.visibleRowCapacityFor(max_height, true, true, .none));
+    try std.testing.expectEqual(max_height / 2, table.visibleRowCapacityForOptions(max_height, .{
+        .grid = .full,
+        .show_separator = false,
+        .body_separators = true,
+    }));
+}
+
+test "Table capacity matches the body rows drawn at each clipped height" {
+    const flags = [_]bool{ false, true };
+    for ([_]Table.Grid{ .none, .minimal, .full }) |grid| {
+        for (flags) |header| {
+            for (flags) |separator| {
+                for (flags) |body_separators| {
+                    try expectTableCapacity(.{
+                        .grid = grid,
+                        .show_header = header,
+                        .show_separator = separator,
+                        .body_separators = body_separators,
+                    });
+                }
+            }
+        }
+    }
+}
+
+fn expectTableCapacity(opts: Table.ViewOptions) !void {
+    const columns = [_]Table.Column{.{ .header = "H", .width = 1 }};
+    const rows: [10]Table.Row = @splat(&.{"B"});
+    const col: u16 = if (opts.grid == .full) 1 else 0;
+    for (0..rows.len + 1) |h| {
+        const height: u16 = @intCast(h);
+        var ts: chasen.testing.TestSurface = undefined;
+        try ts.init(3, height);
+        defer ts.deinit();
+
+        for ([_]usize{ 0, 1, rows.len }) |count| {
+            ts.screen.clear();
+            const table = Table.init(.{ .columns = &columns, .rows = rows[0..count] });
+            table.view(&ts.surface, opts);
+            var body_rows: usize = 0;
+            var rendered_rows: usize = 0;
+            for (0..height) |row| {
+                const cell = ts.cellText(col, @intCast(row));
+                if (std.mem.eql(u8, cell, "B")) body_rows += 1;
+                if (!std.mem.eql(u8, cell, " ")) rendered_rows += 1;
+            }
+            const capacity = table.visibleRowCapacityForOptions(height, opts);
+            try std.testing.expectEqual(@min(capacity, count), body_rows);
+            try std.testing.expectEqual(@min(height, table.renderedRowCountForOptions(opts)), rendered_rows);
+            if (opts.body_separators == opts.show_separator) {
+                const scalar = table.visibleRowCapacityFor(height, opts.show_header, opts.show_separator, opts.grid);
+                try std.testing.expectEqual(capacity, scalar);
+            }
+            if (opts.grid == .minimal) {
+                const minimal = table.visibleRowCapacity(height, opts.show_header, opts.show_separator);
+                try std.testing.expectEqual(capacity, minimal);
+            }
+        }
+    }
 }
 
 test "Table renderedRowCountForOptions accounts for full grid chrome" {
