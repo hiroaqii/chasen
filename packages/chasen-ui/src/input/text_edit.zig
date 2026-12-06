@@ -6,24 +6,39 @@ pub const GraphemeRange = struct {
     end: usize,
 };
 
-pub fn keyTextCodepoint(key: chasen.Key) ?u21 {
+pub fn keyInsertMsg(comptime Msg: type, key: chasen.Key) ?Msg {
     if (key.mods.ctrl or key.mods.alt or key.mods.super or key.mods.hyper or key.mods.meta) {
         return null;
     }
 
     const text = key.text orelse return null;
-    if (text.len == 0) return null;
+    var iter = (std.unicode.Utf8View.init(text) catch return null).iterator();
+    const first = iter.nextCodepoint() orelse return null;
+    if (!isPrintable(first)) return null;
+    if (iter.i == text.len) return .{ .insert = first };
 
-    const len = std.unicode.utf8ByteSequenceLength(text[0]) catch return null;
-    if (len != text.len) return null;
-
-    const codepoint = std.unicode.utf8Decode(text) catch return null;
-    if (!isPrintable(codepoint)) return null;
-    return codepoint;
+    while (iter.nextCodepoint()) |codepoint| {
+        if (!isPrintable(codepoint)) return null;
+    }
+    return .{ .insert_text = text };
 }
 
 pub fn isPrintable(codepoint: u21) bool {
     return codepoint >= 0x20 and codepoint != 0x7f and !(codepoint >= 0x80 and codepoint <= 0x9f);
+}
+
+pub fn insertCodepoint(allocator: std.mem.Allocator, value: *std.ArrayList(u8), cursor: usize, codepoint: u21) !usize {
+    var buf: [4]u8 = undefined;
+    const len = try std.unicode.utf8Encode(codepoint, &buf);
+    return insertBytes(allocator, value, cursor, buf[0..len]);
+}
+
+pub fn insertBytes(allocator: std.mem.Allocator, value: *std.ArrayList(u8), cursor: usize, bytes: []const u8) !usize {
+    if (bytes.len == 0) return cursor;
+    if (!std.unicode.utf8ValidateSlice(bytes)) return error.InvalidUtf8;
+    const start = insertionBoundary(value.items, cursor);
+    try value.insertSlice(allocator, start, bytes);
+    return start + bytes.len;
 }
 
 pub fn previousGraphemeStart(bytes: []const u8, index: usize) usize {
@@ -133,12 +148,50 @@ test "text edit printable predicate covers control boundaries" {
     try std.testing.expect(!isPrintable(0x9f));
 }
 
-test "text edit key text codepoint accepts exactly one printable scalar" {
-    try std.testing.expectEqual(@as(?u21, 'x'), keyTextCodepoint(.{ .codepoint = 'x', .text = "x" }));
-    try std.testing.expectEqual(@as(?u21, 'あ'), keyTextCodepoint(.{ .codepoint = 'あ', .text = "あ" }));
+test "text edit maps only printable key text and preserves scalar messages" {
+    const Msg = @import("text_input.zig").TextInput.Msg;
+    try std.testing.expectEqual(Msg{ .insert = 'x' }, keyInsertMsg(Msg, .{ .codepoint = 'x', .text = "x" }).?);
+    try std.testing.expectEqual(Msg{ .insert = 'あ' }, keyInsertMsg(Msg, .{ .codepoint = 'あ', .text = "あ" }).?);
+    const shifted = keyInsertMsg(Msg, .{ .codepoint = 'a', .text = "Ab", .mods = .{ .shift = true } }).?;
+    try std.testing.expectEqualStrings("Ab", shifted.insert_text);
 
-    try std.testing.expect(keyTextCodepoint(.{ .codepoint = 'x', .text = "x", .mods = .{ .ctrl = true } }) == null);
-    try std.testing.expect(keyTextCodepoint(.{ .codepoint = 'a', .text = "ab" }) == null);
-    try std.testing.expect(keyTextCodepoint(.{ .codepoint = 0x7f, .text = "\x7f" }) == null);
-    try std.testing.expect(keyTextCodepoint(.{ .codepoint = 'x', .text = "\xff" }) == null);
+    for ([_]chasen.Key.Modifiers{ .{ .ctrl = true }, .{ .alt = true }, .{ .super = true }, .{ .hyper = true }, .{ .meta = true } }) |mods| {
+        try std.testing.expect(keyInsertMsg(Msg, .{ .codepoint = 'a', .text = "ab", .mods = mods }) == null);
+    }
+    for ([_]?[]const u8{ null, "", "\x7f", "a\n", "a\u{80}", "\xff", "a\xc2" }) |text| {
+        try std.testing.expect(keyInsertMsg(Msg, .{ .codepoint = 'a', .text = text }) == null);
+    }
+}
+
+test "text editors copy all printable bytes from one key press" {
+    const ui = @import("../root.zig");
+    inline for (.{ ui.TextInput, ui.TextArea, ui.PasswordInput }) |Editor| {
+        inline for (.{ "🇫🇮", "🧑‍🍳", "e\u{301}", "ab" }) |text| {
+            var editor = try Editor.init(std.testing.allocator, .{ .value = "[]" });
+            defer editor.deinit();
+            try editor.update(.move_left);
+
+            var event_bytes = text.*;
+            const msg = editor.handleEvent(.{ .key_press = .{
+                .codepoint = chasen.Key.multicodepoint,
+                .text = &event_bytes,
+            } }) orelse return error.MissingKeyText;
+            try std.testing.expect(msg == .insert_text);
+            try std.testing.expectEqualStrings(text, msg.insert_text);
+            try editor.update(msg);
+            @memset(&event_bytes, '?');
+            try std.testing.expectEqualStrings("[" ++ text ++ "]", editor.text());
+            try std.testing.expect(editor.handleEvent(.{ .paste = text }) == null);
+        }
+    }
+}
+
+test "inserting invalid or unallocatable text leaves the editor unchanged" {
+    const TextInput = @import("text_input.zig").TextInput;
+    var editor = try TextInput.init(std.testing.failing_allocator, .{});
+    defer editor.deinit();
+    try std.testing.expectError(error.InvalidUtf8, editor.update(.{ .insert_text = "x\xff" }));
+    try std.testing.expectError(error.OutOfMemory, editor.update(.{ .insert_text = "🇫🇮" }));
+    try std.testing.expectEqualStrings("", editor.text());
+    try std.testing.expectEqual(0, editor.cursor);
 }

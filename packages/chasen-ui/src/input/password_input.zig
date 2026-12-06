@@ -65,6 +65,7 @@ pub const PasswordInput = struct {
     }
 
     /// Convert a Chasen event into a `PasswordInput` message when applicable.
+    /// A returned `.insert_text` borrows event text until the synchronous update.
     pub fn handleEvent(self: *const PasswordInput, event: chasen.Event) ?Msg {
         return self.input.handleEvent(event);
     }

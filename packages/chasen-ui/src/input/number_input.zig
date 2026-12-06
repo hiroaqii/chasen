@@ -82,13 +82,15 @@ pub const NumberInput = struct {
                     try self.input.update(.{ .insert = codepoint });
                 }
             },
+            .insert_text => {}, // NumberInput accepts one numeric key at a time.
             else => try self.input.update(msg),
         }
     }
 
     /// Convert a Chasen event into a `NumberInput` message when applicable.
     pub fn handleEvent(self: *const NumberInput, event: chasen.Event) ?Msg {
-        return self.input.handleEvent(event);
+        const msg = self.input.handleEvent(event) orelse return null;
+        return if (msg == .insert_text) null else msg;
     }
 
     /// Draw the input into the provided one-line surface region.
@@ -174,4 +176,16 @@ test "NumberInput maps key events through TextInput" {
     try std.testing.expectEqual(NumberInput.Msg.submit, input.handleEvent(.{
         .key_press = .{ .codepoint = '\r' },
     }).?);
+}
+
+test "NumberInput keeps multi-scalar text out of its numeric buffer" {
+    var input = try NumberInput.init(std.testing.allocator, .{ .value = "42" });
+    defer input.deinit();
+
+    try std.testing.expect(input.handleEvent(.{ .key_press = .{
+        .codepoint = chasen.Key.multicodepoint,
+        .text = "🇫🇮",
+    } }) == null);
+    try input.update(.{ .insert_text = "x7" });
+    try std.testing.expectEqualStrings("42", input.text());
 }

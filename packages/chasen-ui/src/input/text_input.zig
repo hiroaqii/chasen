@@ -58,6 +58,9 @@ pub const TextInput = struct {
         clear,
         /// Enter was pressed. `update` treats this as a no-op.
         submit,
+        /// Insert UTF-8 text from storage separate from the input buffer.
+        /// `update` copies the slice and returns `error.InvalidUtf8` for invalid text.
+        insert_text: []const u8,
     };
 
     /// Rendering options for `TextInput.view`.
@@ -105,7 +108,8 @@ pub const TextInput = struct {
     /// policy itself.
     pub fn update(self: *TextInput, msg: Msg) !void {
         switch (msg) {
-            .insert => |codepoint| try self.insertCodepoint(codepoint),
+            .insert => |cp| self.cursor = try text_edit.insertCodepoint(self.allocator, &self.value, self.cursor, cp),
+            .insert_text => |text_bytes| self.cursor = try text_edit.insertBytes(self.allocator, &self.value, self.cursor, text_bytes),
             .backspace => self.backspace(),
             .delete => self.delete(),
             .move_left => self.moveLeft(),
@@ -123,7 +127,8 @@ pub const TextInput = struct {
     /// Convert a Chasen event into a `TextInput` message when the event belongs
     /// to the component.
     ///
-    /// Printable key text without command-style modifiers maps to `.insert`.
+    /// A single printable scalar maps to `.insert`. Multi-scalar printable
+    /// text maps to `.insert_text`, which borrows the text for this event.
     /// Enter, Backspace, Delete, Left, Right, Home, and End map to their
     /// editing messages. Ctrl, Alt, Super, Hyper, and Meta text input is
     /// ignored so applications can reserve those bindings for app-level
@@ -155,14 +160,6 @@ pub const TextInput = struct {
         if (opts.show_cursor) {
             surface.showCursor(self.visibleCursorCol(width), 0);
         }
-    }
-
-    fn insertCodepoint(self: *TextInput, codepoint: u21) !void {
-        var buf: [4]u8 = undefined;
-        const len = try std.unicode.utf8Encode(codepoint, &buf);
-        self.cursor = text_edit.insertionBoundary(self.value.items, self.cursor);
-        try self.value.insertSlice(self.allocator, self.cursor, buf[0..len]);
-        self.cursor += len;
     }
 
     fn backspace(self: *TextInput) void {
@@ -211,10 +208,7 @@ fn keyToMsg(key: chasen.Key) ?TextInput.Msg {
     if (key.matches(chasen.Key.home, .{})) return .home;
     if (key.matches(chasen.Key.end, .{})) return .end;
 
-    if (text_edit.keyTextCodepoint(key)) |codepoint| {
-        return .{ .insert = codepoint };
-    }
-    return null;
+    return text_edit.keyInsertMsg(TextInput.Msg, key);
 }
 
 fn visibleStart(bytes: []const u8, cursor: usize, width: u16) usize {

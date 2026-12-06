@@ -56,6 +56,9 @@ pub const TextArea = struct {
         end,
         /// Remove all text and move the cursor to the start.
         clear,
+        /// Insert UTF-8 text from storage separate from the area buffer.
+        /// `update` copies the slice and returns `error.InvalidUtf8` for invalid text.
+        insert_text: []const u8,
     };
 
     /// Rendering options for `TextArea.view`.
@@ -128,8 +131,9 @@ pub const TextArea = struct {
     /// Apply a component message.
     pub fn update(self: *TextArea, msg: Msg) !void {
         switch (msg) {
-            .insert => |codepoint| try self.insertCodepoint(codepoint),
-            .insert_newline => try self.insertBytes("\n"),
+            .insert => |cp| self.cursor = try text_edit.insertCodepoint(self.allocator, &self.value, self.cursor, cp),
+            .insert_text => |text_bytes| self.cursor = try text_edit.insertBytes(self.allocator, &self.value, self.cursor, text_bytes),
+            .insert_newline => self.cursor = try text_edit.insertBytes(self.allocator, &self.value, self.cursor, "\n"),
             .backspace => self.backspace(),
             .delete => self.delete(),
             .move_left => self.cursor = text_edit.previousGraphemeStart(self.value.items, self.cursor),
@@ -147,7 +151,8 @@ pub const TextArea = struct {
 
     /// Convert a Chasen event into a `TextArea` message when applicable.
     ///
-    /// Printable key text without command-style modifiers maps to `.insert`.
+    /// A single printable scalar maps to `.insert`. Multi-scalar printable
+    /// text maps to `.insert_text`, which borrows the text for this event.
     /// Enter inserts a newline. Backspace, Delete, arrows, Home, and End map to
     /// editing/navigation messages. Modified text input is ignored so apps can
     /// reserve those bindings for higher-level commands.
@@ -185,18 +190,6 @@ pub const TextArea = struct {
                 }
             }
         }
-    }
-
-    fn insertCodepoint(self: *TextArea, codepoint: u21) !void {
-        var buf: [4]u8 = undefined;
-        const len = try std.unicode.utf8Encode(codepoint, &buf);
-        try self.insertBytes(buf[0..len]);
-    }
-
-    fn insertBytes(self: *TextArea, bytes: []const u8) !void {
-        self.cursor = text_edit.insertionBoundary(self.value.items, self.cursor);
-        try self.value.insertSlice(self.allocator, self.cursor, bytes);
-        self.cursor += bytes.len;
     }
 
     fn backspace(self: *TextArea) void {
@@ -248,10 +241,7 @@ fn keyToMsg(key: chasen.Key) ?TextArea.Msg {
     if (key.matches(chasen.Key.home, .{})) return .home;
     if (key.matches(chasen.Key.end, .{})) return .end;
 
-    if (text_edit.keyTextCodepoint(key)) |codepoint| {
-        return .{ .insert = codepoint };
-    }
-    return null;
+    return text_edit.keyInsertMsg(TextArea.Msg, key);
 }
 
 fn lineStart(bytes: []const u8, index: usize) usize {

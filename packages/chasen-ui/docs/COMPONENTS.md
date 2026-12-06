@@ -84,6 +84,13 @@ Use input components when the app needs editable state:
 - `Button`
 - `FormField`
 
+`TextInput`, `TextArea`, and `PasswordInput` map a printable key containing one
+Unicode scalar to `.insert`. A key containing several printable scalars, such
+as 🇫🇮 or 🧑‍🍳, produces one `.insert_text` message. Its slice borrows the key
+event's storage. Forward the message during the same synchronous update, which
+copies the bytes into the component. To queue the message for later, copy the
+slice into app-owned storage and keep it alive until the update returns.
+
 ## Radio Markers
 
 `Radio.view` uses filled and empty circles (`●` / `○`) by default. Set
