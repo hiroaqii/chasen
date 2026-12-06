@@ -145,20 +145,21 @@ pub const TextInput = struct {
     ///
     /// `view` does not mutate component state. When the input is empty, it draws
     /// the placeholder if one was provided. The visible text is clipped so the
-    /// cursor remains inside the surface width.
+    /// cursor remains inside the surface width. An offset inside a grapheme
+    /// displays at its leading cell, and an offset beyond the text displays at the end.
     pub fn view(self: *const TextInput, surface: *chasen.Surface, opts: ViewOptions) void {
         const width = surface.size().width;
         if (width == 0) return;
 
-        const visible = self.visibleText(width);
-        if (visible.len == 0 and self.value.items.len == 0 and self.placeholder.len > 0) {
+        const visible = self.visibleLine(width);
+        if (self.value.items.len == 0 and self.placeholder.len > 0) {
             _ = surface.borrowTextAt(0, 0, self.placeholder, opts.placeholder_style);
         } else {
-            _ = surface.borrowTextAt(0, 0, visible, opts.style);
+            _ = surface.borrowTextAt(0, 0, visible.text, opts.style);
         }
 
         if (opts.show_cursor) {
-            surface.showCursor(self.visibleCursorCol(width), 0);
+            surface.showCursor(visible.cursor_col, 0);
         }
     }
 
@@ -182,18 +183,8 @@ pub const TextInput = struct {
         self.cursor = text_edit.nextGraphemeEnd(self.value.items, self.cursor);
     }
 
-    fn visibleText(self: *const TextInput, width: u16) []const u8 {
-        if (width == 0) return "";
-        if (self.value.items.len == 0) return "";
-        const start = visibleStart(self.value.items, self.cursor, width);
-        return self.value.items[start..];
-    }
-
-    fn visibleCursorCol(self: *const TextInput, width: u16) u16 {
-        if (width == 0) return 0;
-        const start = visibleStart(self.value.items, self.cursor, width);
-        const bytes = self.value.items[start..self.cursor];
-        return @min(width - 1, chasen.text.displayWidth(bytes));
+    fn visibleLine(self: *const TextInput, width: u16) text_edit.VisibleLine {
+        return text_edit.visibleLine(self.text(), self.cursor, width, chasen.text);
     }
 };
 
@@ -207,24 +198,6 @@ fn keyToMsg(key: chasen.Key) ?TextInput.Msg {
     if (key.matches(chasen.Key.end, .{})) return .end;
 
     return text_edit.keyInsertMsg(TextInput.Msg, key);
-}
-
-fn visibleStart(bytes: []const u8, cursor: usize, width: u16) usize {
-    if (width == 0) return cursor;
-
-    const max_width_before_cursor = width - 1;
-    var iter = chasen.text.graphemeIterator(bytes);
-
-    while (iter.next()) |grapheme| {
-        const grapheme_end = grapheme.start + grapheme.len;
-        if (grapheme_end > cursor) break;
-
-        if (chasen.text.displayWidth(bytes[grapheme.start..cursor]) <= max_width_before_cursor) {
-            return grapheme.start;
-        }
-    }
-
-    return cursor;
 }
 
 test "TextInput inserts codepoints at the cursor" {
@@ -379,28 +352,64 @@ test "TextInput visible cursor column stays inside width" {
     var input = try TextInput.init(std.testing.allocator, .{ .value = "abcde" });
     defer input.deinit();
 
-    try std.testing.expectEqual(@as(u16, 0), input.visibleCursorCol(0));
-    try std.testing.expectEqual(@as(u16, 4), input.visibleCursorCol(5));
-    try std.testing.expectEqualStrings("bcde", input.visibleText(5));
+    try std.testing.expectEqual(@as(u16, 0), input.visibleLine(0).cursor_col);
+    try std.testing.expectEqual(@as(u16, 4), input.visibleLine(5).cursor_col);
+    try std.testing.expectEqualStrings("bcde", input.visibleLine(5).text);
     input.cursor = 2;
-    try std.testing.expectEqual(@as(u16, 2), input.visibleCursorCol(5));
-    try std.testing.expectEqualStrings("abcde", input.visibleText(5));
+    try std.testing.expectEqual(@as(u16, 2), input.visibleLine(5).cursor_col);
+    try std.testing.expectEqualStrings("abcde", input.visibleLine(5).text);
 }
 
 test "TextInput visible start counts grapheme display width" {
     var input = try TextInput.init(std.testing.allocator, .{ .value = "aあいう" });
     defer input.deinit();
 
-    try std.testing.expectEqualStrings("いう", input.visibleText(5));
-    try std.testing.expectEqual(@as(u16, 4), input.visibleCursorCol(5));
+    try std.testing.expectEqualStrings("いう", input.visibleLine(5).text);
+    try std.testing.expectEqual(@as(u16, 4), input.visibleLine(5).cursor_col);
+
+    const zero_width = text_edit.visibleLine("x\u{200b}z", "x\u{200b}".len, 1, chasen.text);
+    try std.testing.expectEqualStrings("\u{200b}z", zero_width.text);
+    try std.testing.expectEqual(0, zero_width.cursor_col);
+}
+
+test "TextInput view scrolls whole graphemes and keeps the cursor on screen" {
+    var input = try TextInput.init(std.testing.allocator, .{ .value = "a界e\u{301}👩‍🚀z" });
+    defer input.deinit();
+    var ts: chasen.testing.TestSurface = undefined;
+    try ts.init(4, 1);
+    defer ts.deinit();
+
+    input.cursor = std.math.maxInt(usize);
+    input.view(&ts.surface, .{});
+    try ts.expectCellText(0, 0, "👩‍🚀");
+    try ts.expectCellText(2, 0, "z");
+    try std.testing.expectEqual(3, ts.screen.cursor.col);
+    try std.testing.expectEqual(std.math.maxInt(usize), input.cursor);
+
+    input.cursor = "a界e".len;
+    ts.screen.clear();
+    input.view(&ts.surface, .{});
+    try ts.expectCellText(0, 0, "a");
+    try ts.expectCellText(1, 0, "界");
+    try ts.expectCellText(3, 0, "e\u{301}");
+    try std.testing.expectEqual(3, ts.screen.cursor.col);
+    try std.testing.expectEqual("a界e".len, input.cursor);
+
+    input.cursor = "a界e\u{301}".len;
+    ts.screen.clear();
+    ts.surface.hideCursor();
+    input.view(&ts.surface, .{ .show_cursor = false });
+    try ts.expectCellText(0, 0, "界");
+    try ts.expectCellText(2, 0, "e\u{301}");
+    try std.testing.expect(!ts.screen.cursor_vis);
 }
 
 test "TextInput visible helpers handle narrow and maximum widths" {
     var input = try TextInput.init(std.testing.allocator, .{ .value = "abcdef" });
     defer input.deinit();
 
-    try std.testing.expectEqual(@as(u16, 0), input.visibleCursorCol(1));
-    try std.testing.expectEqualStrings("", input.visibleText(1));
+    try std.testing.expectEqual(@as(u16, 0), input.visibleLine(1).cursor_col);
+    try std.testing.expectEqualStrings("", input.visibleLine(1).text);
 
     const long_value = try std.testing.allocator.alloc(u8, @as(usize, std.math.maxInt(u16)) + 1);
     defer std.testing.allocator.free(long_value);
@@ -409,7 +418,32 @@ test "TextInput visible helpers handle narrow and maximum widths" {
     var long_input = try TextInput.init(std.testing.allocator, .{ .value = long_value });
     defer long_input.deinit();
 
-    try std.testing.expectEqual(std.math.maxInt(u16) - 1, long_input.visibleCursorCol(std.math.maxInt(u16)));
+    const maximum = long_input.visibleLine(std.math.maxInt(u16));
+    try std.testing.expectEqual(std.math.maxInt(u16) - 1, maximum.cursor_col);
+    try std.testing.expectEqual(maximum.cursor_col, maximum.text.len);
+}
+
+test "scrolling measures at most twice the bytes before the cursor" {
+    const prefix: [256]u8 = @splat('x');
+    const bytes = prefix ++ "e\u{301}界🇫🇮z";
+    const cursor = bytes.len - 1;
+    var widths: struct {
+        measured: usize = 0,
+
+        pub fn displayWidth(self: *@This(), text: []const u8) u16 {
+            self.measured += text.len;
+            return chasen.text.displayWidth(text);
+        }
+    } = .{};
+    const line = text_edit.visibleLine(bytes, cursor, 6, &widths);
+    try std.testing.expectEqualStrings("e\u{301}界🇫🇮z", line.text);
+    try std.testing.expectEqual(5, line.cursor_col);
+    try std.testing.expect(widths.measured <= 2 * cursor);
+
+    widths.measured = 0;
+    const home = text_edit.visibleLine(bytes, 0, 6, &widths);
+    try std.testing.expectEqualStrings(bytes, home.text);
+    try std.testing.expectEqual(0, widths.measured);
 }
 
 test {

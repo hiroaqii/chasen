@@ -124,6 +124,36 @@ pub fn insertionBoundary(bytes: []const u8, index: usize) usize {
     return bytes.len;
 }
 
+pub const VisibleLine = struct {
+    text: []const u8,
+    cursor_col: u16,
+};
+
+/// Find the earliest grapheme that leaves a cell for the cursor. Both ends
+/// move forward, passing each grapheme to `widths.displayWidth` at most twice.
+pub fn visibleLine(bytes: []const u8, cursor: usize, width: u16, widths: anytype) VisibleLine {
+    if (width == 0) return .{ .text = bytes[0..0], .cursor_col = 0 };
+
+    const target = @min(cursor, bytes.len);
+    var end_iter = chasen.text.graphemeIterator(bytes);
+    var start_iter = end_iter;
+    var start: usize = 0;
+    var end: usize = 0;
+    var cells: u32 = 0; // The window plus one incoming grapheme can exceed u16.
+    while (end < target) {
+        const added = end_iter.next().?;
+        end = added.start + added.len;
+        if (end > target) break; // An interior cursor uses the grapheme's leading cell.
+        cells += widths.displayWidth(added.bytes(bytes));
+        while (cells >= width) {
+            const removed = start_iter.next().?;
+            cells -= widths.displayWidth(removed.bytes(bytes));
+            start = removed.start + removed.len;
+        }
+    }
+    return .{ .text = bytes[start..], .cursor_col = @intCast(cells) };
+}
+
 test "text edit grapheme movement handles wide combining and emoji clusters" {
     const text = "aあe\u{301}👩‍🚀b";
 

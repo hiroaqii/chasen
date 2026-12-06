@@ -1,6 +1,7 @@
 const std = @import("std");
 const chasen = @import("chasen");
 const TextInput = @import("text_input.zig").TextInput;
+const text_edit = @import("text_edit.zig");
 
 /// A single-line password input component.
 ///
@@ -24,7 +25,7 @@ pub const PasswordInput = struct {
 
     /// Rendering options for `PasswordInput.view`.
     pub const ViewOptions = struct {
-        /// Mask glyph drawn once per visible scalar.
+        /// Mask glyph drawn once per visible grapheme.
         mask: []const u8 = "*",
         /// Style used for mask glyphs.
         style: chasen.TextStyle = .{},
@@ -78,90 +79,42 @@ pub const PasswordInput = struct {
         const width = surface.size().width;
         if (width == 0) return;
 
-        if (self.input.value.items.len == 0) {
+        var cursor_col: u16 = 0;
+        if (self.text().len == 0) {
             if (self.input.placeholder.len > 0) {
                 _ = surface.borrowTextAt(0, 0, self.input.placeholder, opts.placeholder_style);
             }
         } else {
-            const mask_width = chasen.text.displayWidth(opts.mask);
-            drawMask(surface, visibleSecretCount(self.input.value.items, self.input.cursor, width, mask_width), opts.mask, opts.style, width);
+            cursor_col = self.drawMask(surface, opts, width);
         }
 
         if (opts.show_cursor) {
-            surface.showCursor(visibleCursorCol(self.input.value.items, self.input.cursor, width, opts.mask), 0);
+            surface.showCursor(cursor_col, 0);
         }
+    }
+
+    fn drawMask(self: *const PasswordInput, surface: *chasen.Surface, opts: ViewOptions, width: u16) u16 {
+        const mask_width = chasen.text.displayWidth(opts.mask);
+        if (mask_width == 0) return 0;
+        const line = text_edit.visibleLine(self.text(), self.input.cursor, width, MaskWidth{ .cells = mask_width });
+        var iter = chasen.text.graphemeIterator(line.text);
+        var col: u16 = 0;
+        while (width - col >= mask_width) {
+            _ = iter.next() orelse break;
+            _ = surface.borrowTextAt(col, 0, opts.mask, opts.style);
+            col += mask_width;
+        }
+        return line.cursor_col;
     }
 };
 
-fn drawMask(surface: *chasen.Surface, count: u16, mask: []const u8, style: chasen.TextStyle, width: u16) void {
-    const mask_width = chasen.text.displayWidth(mask);
-    if (mask.len == 0 or mask_width == 0) return;
+const MaskWidth = struct {
+    cells: u16,
 
-    var col: u16 = 0;
-    var index: u16 = 0;
-    while (index < count and width - col >= mask_width) : (index += 1) {
-        _ = surface.borrowTextAt(col, 0, mask, style);
-        col +|= mask_width;
+    pub fn displayWidth(self: MaskWidth, _: []const u8) u16 {
+        return self.cells;
     }
-}
-
-fn visibleSecretCount(bytes: []const u8, cursor: usize, width: u16, mask_width: u16) u16 {
-    if (width == 0 or mask_width == 0 or bytes.len == 0) return 0;
-
-    const start = visibleStart(bytes, cursor, width, mask_width);
-    var count: u16 = 0;
-    var used_width: u16 = 0;
-    var iter = chasen.text.graphemeIterator(bytes[start..]);
-    while (iter.next()) |_| {
-        if (width - used_width < mask_width) break;
-        count +|= 1;
-        used_width +|= mask_width;
-    }
-    return count;
-}
-
-fn visibleCursorCol(bytes: []const u8, cursor: usize, width: u16, mask: []const u8) u16 {
-    if (width == 0) return 0;
-
-    const mask_width = chasen.text.displayWidth(mask);
-    if (mask_width == 0) return 0;
-
-    const start = visibleStart(bytes, cursor, width, mask_width);
-
-    var col: u16 = 0;
-    var iter = chasen.text.graphemeIterator(bytes[start..cursor]);
-    while (iter.next()) |_| {
-        col +|= mask_width;
-    }
-    return @min(width - 1, col);
-}
-
-fn visibleStart(bytes: []const u8, cursor: usize, width: u16, mask_width: u16) usize {
-    if (width == 0 or mask_width == 0) return cursor;
-
-    const max_width_before_cursor = width - 1;
-    var iter = chasen.text.graphemeIterator(bytes);
-
-    while (iter.next()) |grapheme| {
-        const grapheme_end = grapheme.start + grapheme.len;
-        if (grapheme_end > cursor) break;
-
-        if (maskedWidth(bytes[grapheme.start..cursor], mask_width) <= max_width_before_cursor) {
-            return grapheme.start;
-        }
-    }
-
-    return cursor;
-}
-
-fn maskedWidth(bytes: []const u8, mask_width: u16) u16 {
-    var width: u16 = 0;
-    var iter = chasen.text.graphemeIterator(bytes);
-    while (iter.next()) |_| {
-        width +|= mask_width;
-    }
-    return width;
-}
+};
 
 test "PasswordInput initializes and delegates editing" {
     var input = try PasswordInput.init(std.testing.allocator, .{
@@ -190,43 +143,57 @@ test "PasswordInput maps key events through TextInput" {
 }
 
 test "PasswordInput visible mask count keeps cursor in view" {
-    try std.testing.expectEqual(@as(u16, 4), visibleSecretCount("abcdef", 6, 5, 1));
-    try std.testing.expectEqual(@as(u16, 5), visibleSecretCount("abcdef", 2, 5, 1));
-    try std.testing.expectEqual(@as(u16, 3), visibleSecretCount("aあb", "aあb".len, 5, 1));
+    try expectMaskedView("abcdef", 6, 5, "*", "**** ", 4);
+    try expectMaskedView("abcdef", 2, 5, "*", "*****", 2);
+    try expectMaskedView("aあb", "aあb".len, 5, "*", "***  ", 3);
+    try expectMaskedView("e\u{301}👨‍🔧🇫🇮", "e\u{301}".len, 5, "*", "***  ", 1);
 }
 
 test "PasswordInput full-fits multi-cell masks" {
-    try std.testing.expectEqual(@as(u16, 2), visibleSecretCount("abcdef", 6, 5, 2));
-    try std.testing.expectEqual(@as(u16, 4), visibleCursorCol("abcdef", 6, 5, "##"));
-
-    var ts: chasen.testing.TestSurface = undefined;
-    try ts.init(5, 1);
-    defer ts.deinit();
-
-    drawMask(&ts.surface, 3, "##", .{}, 5);
-
-    try ts.expectCellText(0, 0, "#");
-    try ts.expectCellText(1, 0, "#");
-    try ts.expectCellText(2, 0, "#");
-    try ts.expectCellText(3, 0, "#");
-    try ts.expectCellText(4, 0, " ");
+    try expectMaskedView("abcdef", 6, 5, "##", "#### ", 4);
+    try expectMaskedView("abcdef", 0, 5, "##", "#### ", 0);
 }
 
 test "PasswordInput visible cursor column uses mask width" {
-    try std.testing.expectEqual(@as(u16, 4), visibleCursorCol("abcdef", 6, 5, "*"));
-    try std.testing.expectEqual(@as(u16, 6), visibleCursorCol("abcdef", 3, 8, "**"));
-    try std.testing.expectEqual(@as(u16, 0), visibleCursorCol("abcdef", 3, 8, ""));
+    try expectMaskedView("abcdef", 3, 8, "**", "********", 6);
+    try expectMaskedView("abcdef", 3, 8, "", "        ", 0);
+    try expectMaskedView("abcdef", 3, 8, "\u{200b}", "        ", 0);
 }
 
 test "PasswordInput visible helpers handle narrow and maximum widths" {
-    try std.testing.expectEqual(@as(u16, 0), visibleSecretCount("abcdef", 6, 0, 1));
-    try std.testing.expectEqual(@as(u16, 0), visibleSecretCount("abcdef", 6, 1, 2));
-    try std.testing.expectEqual(@as(u16, 0), visibleCursorCol("abcdef", 6, 1, "*"));
+    try expectMaskedView("abcdef", 6, 0, "*", "", 0);
+    try expectMaskedView("abcdef", 6, 1, "**", " ", 0);
+    try expectMaskedView("abcdef", 6, 1, "*", " ", 0);
 
-    const secret = try std.testing.allocator.alloc(u8, @as(usize, std.math.maxInt(u16)) + 1);
+    const width = std.math.maxInt(u16);
+    const secret = try std.testing.allocator.alloc(u8, @as(usize, width) + 1);
     defer std.testing.allocator.free(secret);
     @memset(secret, 'x');
 
-    try std.testing.expectEqual(std.math.maxInt(u16), maskedWidth(secret, 1));
-    try std.testing.expectEqual(std.math.maxInt(u16) - 1, visibleSecretCount(secret, secret.len, std.math.maxInt(u16), 1));
+    const line = text_edit.visibleLine(secret, secret.len, width, MaskWidth{ .cells = 1 });
+    try std.testing.expectEqual(width - 1, line.text.len);
+    try std.testing.expectEqual(width - 1, line.cursor_col);
+
+    const wide_mask = text_edit.visibleLine("xy", 2, width, MaskWidth{ .cells = width - 1 });
+    try std.testing.expectEqualStrings("y", wide_mask.text);
+    try std.testing.expectEqual(width - 1, wide_mask.cursor_col);
+}
+
+fn expectMaskedView(
+    value: []const u8,
+    cursor: usize,
+    width: u16,
+    mask: []const u8,
+    expected: []const u8,
+    cursor_col: u16,
+) !void {
+    var input = try PasswordInput.init(std.testing.allocator, .{ .value = value });
+    defer input.deinit();
+    input.input.cursor = cursor;
+    var ts: chasen.testing.TestSurface = undefined;
+    try ts.init(width, 1);
+    defer ts.deinit();
+    input.view(&ts.surface, .{ .mask = mask });
+    try ts.expectSnapshot(expected);
+    try std.testing.expectEqual(cursor_col, ts.screen.cursor.col);
 }
