@@ -56,9 +56,6 @@ pub const TextArea = struct {
         end,
         /// Remove all text and move the cursor to the start.
         clear,
-        /// Insert UTF-8 text from storage separate from the area buffer.
-        /// `update` copies the slice and returns `error.InvalidUtf8` for invalid text.
-        insert_text: []const u8,
     };
 
     /// Rendering options for `TextArea.view`.
@@ -96,7 +93,7 @@ pub const TextArea = struct {
     /// Return the current text contents.
     ///
     /// The returned slice is borrowed from the component and becomes invalid
-    /// after the next mutating `update` call or `deinit`.
+    /// after the next mutation or `deinit`.
     pub fn text(self: *const TextArea) []const u8 {
         return self.value.items;
     }
@@ -131,9 +128,8 @@ pub const TextArea = struct {
     /// Apply a component message.
     pub fn update(self: *TextArea, msg: Msg) !void {
         switch (msg) {
-            .insert => |cp| self.cursor = try text_edit.insertCodepoint(self.allocator, &self.value, self.cursor, cp),
-            .insert_text => |text_bytes| self.cursor = try text_edit.insertBytes(self.allocator, &self.value, self.cursor, text_bytes),
-            .insert_newline => self.cursor = try text_edit.insertBytes(self.allocator, &self.value, self.cursor, "\n"),
+            .insert => |cp| try text_edit.insertCodepoint(self, cp, null),
+            .insert_newline => try text_edit.insertCodepoint(self, '\n', null),
             .backspace => self.backspace(),
             .delete => self.delete(),
             .move_left => self.cursor = text_edit.previousGraphemeStart(self.value.items, self.cursor),
@@ -149,19 +145,11 @@ pub const TextArea = struct {
         }
     }
 
-    /// Convert a Chasen event into a `TextArea` message when applicable.
-    ///
-    /// A single printable scalar maps to `.insert`. Multi-scalar printable
-    /// text maps to `.insert_text`, which borrows the text for this event.
-    /// Enter inserts a newline. Backspace, Delete, arrows, Home, and End map to
-    /// editing/navigation messages. Modified text input is ignored so apps can
-    /// reserve those bindings for higher-level commands.
-    pub fn handleEvent(self: *const TextArea, event: chasen.Event) ?Msg {
-        _ = self;
-        return switch (event) {
-            .key_press => |key| keyToMsg(key),
-            else => null,
-        };
+    /// Apply an event synchronously. Enter inserts an explicit newline.
+    /// Paste preserves tabs, normalizes CRLF and CR to LF, and drops other
+    /// controls. Invalid UTF-8 leaves the field unchanged.
+    pub fn applyEvent(self: *TextArea, event: chasen.Event) !text_edit.InputOutcome {
+        return text_edit.applyEvent(self, event, .multiline, null);
     }
 
     /// Draw explicit lines into a clipped rectangular region.
@@ -227,20 +215,6 @@ const CursorPoint = struct {
     col: u16,
     row: usize,
 };
-
-fn keyToMsg(key: chasen.Key) ?TextArea.Msg {
-    if (key.matches(chasen.Key.enter, .{})) return .insert_newline;
-    if (key.matches(chasen.Key.backspace, .{})) return .backspace;
-    if (key.matches(chasen.Key.delete, .{})) return .delete;
-    if (key.matches(chasen.Key.left, .{})) return .move_left;
-    if (key.matches(chasen.Key.right, .{})) return .move_right;
-    if (key.matches(chasen.Key.up, .{})) return .move_up;
-    if (key.matches(chasen.Key.down, .{})) return .move_down;
-    if (key.matches(chasen.Key.home, .{})) return .home;
-    if (key.matches(chasen.Key.end, .{})) return .end;
-
-    return text_edit.keyInsertMsg(TextArea.Msg, key);
-}
 
 fn lineStart(bytes: []const u8, index: usize) usize {
     var i = @min(index, bytes.len);
@@ -423,31 +397,4 @@ test "TextArea moves vertically to nearest display column" {
 
     try area.update(.move_up);
     try std.testing.expectEqual(@as(usize, "abcd\nあ".len), area.cursor);
-}
-
-test "TextArea maps key events to editing messages" {
-    var area = try TextArea.init(std.testing.allocator, .{});
-    defer area.deinit();
-
-    try std.testing.expectEqual(TextArea.Msg.insert_newline, area.handleEvent(.{
-        .key_press = .{ .codepoint = '\r' },
-    }).?);
-    try std.testing.expectEqual(TextArea.Msg.move_up, area.handleEvent(.{
-        .key_press = .{ .codepoint = chasen.Key.up },
-    }).?);
-    try std.testing.expectEqual(TextArea.Msg.move_down, area.handleEvent(.{
-        .key_press = .{ .codepoint = chasen.Key.down },
-    }).?);
-    try std.testing.expectEqual(TextArea.Msg{ .insert = 'x' }, area.handleEvent(.{
-        .key_press = .{ .codepoint = 'x', .text = "x" },
-    }).?);
-}
-
-test "TextArea ignores modified text input" {
-    var area = try TextArea.init(std.testing.allocator, .{});
-    defer area.deinit();
-
-    try std.testing.expect(area.handleEvent(.{
-        .key_press = .{ .codepoint = 'x', .text = "x", .mods = .{ .ctrl = true } },
-    }) == null);
 }

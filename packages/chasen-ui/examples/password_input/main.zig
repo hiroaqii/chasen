@@ -15,7 +15,7 @@ const App = struct {
     pub const Msg = union(enum) {
         pub const undelivered_policy = .plain;
 
-        password: ui.PasswordInput.Msg,
+        input_event: chasen.Event,
         quit,
     };
 
@@ -35,35 +35,26 @@ const App = struct {
     }
 
     pub fn handleEvent(self: *const App, event: chasen.Event) ?Msg {
-        // App-level shortcuts get first chance. Escape quits instead of being
-        // forwarded to the PasswordInput.
         switch (event) {
             .key_press => |key| {
                 if (key.matches(chasen.Key.escape, .{})) return .quit;
             },
-            else => {},
+            .paste => {},
+            else => return null,
         }
-
-        // Component-level key handling is delegated to PasswordInput, then
-        // wrapped in the app's Msg type.
-        if (self.password) |*password| {
-            if (password.handleEvent(event)) |msg| {
-                return .{ .password = msg };
-            }
-        }
-        return null;
+        // Chasen calls update immediately, while the event text is still valid.
+        return if (self.password != null) .{ .input_event = event } else null;
     }
 
     pub fn update(self: *App, msg: Msg, ctx: *chasen.Ctx(Msg)) !void {
         switch (msg) {
-            .password => |password_msg| {
-                if (password_msg == .submit) {
+            .input_event => |event| switch (try self.password.?.applyEvent(event)) {
+                .ignored => ctx.redraw().skip(),
+                .handled => self.clearStatus(),
+                .submit => {
                     try self.setStatus(self.password.?.text().len);
                     try self.password.?.update(.clear);
-                } else {
-                    self.clearStatus();
-                    try self.password.?.update(password_msg);
-                }
+                },
             },
             .quit => ctx.quit(),
         }

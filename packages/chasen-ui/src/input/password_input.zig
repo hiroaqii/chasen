@@ -13,12 +13,7 @@ pub const PasswordInput = struct {
     input: TextInput,
 
     /// Initial values used when constructing a `PasswordInput`.
-    pub const Options = struct {
-        /// Initial input contents. The bytes are copied into the component.
-        value: []const u8 = "",
-        /// Placeholder text borrowed by the component for its lifetime.
-        placeholder: []const u8 = "",
-    };
+    pub const Options = TextInput.Options;
 
     /// Messages understood by `PasswordInput.update`.
     pub const Msg = TextInput.Msg;
@@ -40,10 +35,7 @@ pub const PasswordInput = struct {
     /// The caller owns the returned component and must call `deinit` exactly
     /// once when the component is no longer needed.
     pub fn init(allocator: std.mem.Allocator, opts: Options) !PasswordInput {
-        return .{ .input = try TextInput.init(allocator, .{
-            .value = opts.value,
-            .placeholder = opts.placeholder,
-        }) };
+        return .{ .input = try TextInput.init(allocator, opts) };
     }
 
     /// Release memory owned by this component.
@@ -55,7 +47,7 @@ pub const PasswordInput = struct {
     /// Return the current secret contents.
     ///
     /// The returned slice is borrowed from the component and becomes invalid
-    /// after the next mutating `update` call or `deinit`.
+    /// after the next mutation or `deinit`.
     pub fn text(self: *const PasswordInput) []const u8 {
         return self.input.text();
     }
@@ -65,10 +57,9 @@ pub const PasswordInput = struct {
         try self.input.update(msg);
     }
 
-    /// Convert a Chasen event into a `PasswordInput` message when applicable.
-    /// A returned `.insert_text` borrows event text until the synchronous update.
-    pub fn handleEvent(self: *const PasswordInput, event: chasen.Event) ?Msg {
-        return self.input.handleEvent(event);
+    /// Apply a single-line edit with the same text and paste policies as TextInput.
+    pub fn applyEvent(self: *PasswordInput, event: chasen.Event) !text_edit.InputOutcome {
+        return self.input.applyEvent(event);
     }
 
     /// Draw the password input into the provided one-line surface region.
@@ -128,18 +119,6 @@ test "PasswordInput initializes and delegates editing" {
     try std.testing.expectEqualStrings("ab", input.text());
     try input.update(.{ .insert = 'Z' });
     try std.testing.expectEqualStrings("abZ", input.text());
-}
-
-test "PasswordInput maps key events through TextInput" {
-    var input = try PasswordInput.init(std.testing.allocator, .{});
-    defer input.deinit();
-
-    try std.testing.expectEqual(PasswordInput.Msg{ .insert = 'x' }, input.handleEvent(.{
-        .key_press = .{ .codepoint = 'x', .text = "x" },
-    }).?);
-    try std.testing.expectEqual(PasswordInput.Msg.submit, input.handleEvent(.{
-        .key_press = .{ .codepoint = '\r' },
-    }).?);
 }
 
 test "PasswordInput visible mask count keeps cursor in view" {

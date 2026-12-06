@@ -43,8 +43,7 @@ const App = struct {
     pub const Msg = union(enum) {
         pub const undelivered_policy = .plain;
 
-        username: ui.TextInput.Msg,
-        project: ui.TextInput.Msg,
+        input_event: chasen.Event,
         move_up,
         move_down,
         quit,
@@ -78,35 +77,28 @@ const App = struct {
                 if (key.matches(chasen.Key.up, .{})) return .move_up;
                 if (key.matches(chasen.Key.down, .{})) return .move_down;
             },
-            else => {},
+            .paste => {},
+            else => return null,
         }
 
-        return switch (self.selected) {
-            .username => if (self.username) |*username|
-                if (username.handleEvent(event)) |msg| .{ .username = msg } else null
-            else
-                null,
-            .project => if (self.project) |*project|
-                if (project.handleEvent(event)) |msg| .{ .project = msg } else null
-            else
-                null,
+        const ready = switch (self.selected) {
+            .username => self.username != null,
+            .project => self.project != null,
         };
+        return if (ready) .{ .input_event = event } else null;
     }
 
     pub fn update(self: *App, msg: Msg, ctx: *chasen.Ctx(Msg)) !void {
         switch (msg) {
-            .username => |input_msg| {
-                if (input_msg == .submit) {
-                    self.selected = self.selected.next();
-                } else {
-                    try self.username.?.update(input_msg);
-                }
-            },
-            .project => |input_msg| {
-                if (input_msg == .submit) {
-                    self.selected = self.selected.next();
-                } else {
-                    try self.project.?.update(input_msg);
+            .input_event => |event| {
+                const field = switch (self.selected) {
+                    .username => &self.username.?,
+                    .project => &self.project.?,
+                };
+                switch (try field.applyEvent(event)) {
+                    .submit => self.selected = self.selected.next(),
+                    .ignored => ctx.redraw().skip(),
+                    .handled => {},
                 }
             },
             .move_up => self.selected = self.selected.previous(),

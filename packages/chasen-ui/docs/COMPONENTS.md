@@ -13,26 +13,49 @@ below groups both display and interactive APIs by role.
 
 ### Input and Updates
 
-Chasen delivers terminal events to optional `app.handleEvent`. The app selects
-an input target, may call its `component.handleEvent`, and maps the returned
-component message into the root `App.Msg`. Chasen then calls `app.update` with
-that message. The app decides whether to call `component.update`, change other
-state, or request runtime effects.
+Chasen calls `app.handleEvent` for terminal events. When it returns an
+`App.Msg`, Chasen passes the message directly to `app.update` within the same
+event dispatch. An app can handle shortcuts first, then forward a key or paste
+event to a focused text field. The field reads the event during `applyEvent`
+and owns the inserted bytes after the call. Here `App` owns a `ui.TextInput`
+named `input` and defines the form's `submitForm` method.
 
-```text
-Chasen -> app.handleEvent(event)
-  app optionally calls component.handleEvent(event)
-  app returns an App.Msg, or null
-Chasen -> app.update(msg, ctx), if a message was returned
-  app optionally calls component.update(component_msg)
+```zig
+pub const Msg = union(enum) {
+    pub const undelivered_policy = .plain;
+    input_event: chasen.Event,
+    quit,
+};
+
+pub fn handleEvent(_: *const App, event: chasen.Event) ?Msg {
+    return switch (event) {
+        .key_press => |key| if (key.matches(chasen.Key.escape, .{})) .quit else .{ .input_event = event },
+        .paste => .{ .input_event = event },
+        else => null,
+    };
+}
+
+pub fn update(self: *App, msg: Msg, ctx: *chasen.Ctx(Msg)) !void {
+    switch (msg) {
+        .input_event => |event| switch (try self.input.applyEvent(event)) {
+            .ignored => ctx.redraw().skip(),
+            .handled => {},
+            .submit => try self.submitForm(),
+        },
+        .quit => ctx.quit(),
+    }
+}
 ```
 
-The component does not call the app or runtime automatically. App shortcuts can
-consume an event before a component sees it, and the app can construct component
-messages directly for custom bindings. Timer and task results are already app
-messages, so Chasen delivers them directly to `app.update` without `handleEvent`.
-See the [TextInput example](../examples/text_input/main.zig) for event delegation
-and app-defined submit behavior.
+The `input_event` payload borrows storage for this dispatch. Consume it in
+the immediate update. A queued message, timer, or task needs app-owned
+storage for any text it will use later. The field's `InputOutcome` and its
+programmatic editing commands are values that can be stored independently.
+
+Other controls, including `Button` and `Checkbox`, map events to their own
+value messages with `handleEvent`. The app can pass those messages to the
+control's `update`. Timer and task results go straight to `app.update`.
+[TextInput example](../examples/text_input/main.zig)
 
 ### Drawing and Redraws
 
@@ -84,12 +107,38 @@ Use input components when the app needs editable state:
 - `Button`
 - `FormField`
 
-`TextInput`, `TextArea`, and `PasswordInput` map a printable key containing one
-Unicode scalar to `.insert`. A key containing several printable scalars, such
-as 🇫🇮 or 🧑‍🍳, produces one `.insert_text` message. Its slice borrows the key
-event's storage. Forward the message during the same synchronous update, which
-copies the bytes into the component. To queue the message for later, copy the
-slice into app-owned storage and keep it alive until the update returns.
+Call `try field.applyEvent(event)` for `TextInput`, `TextArea`, `PasswordInput`,
+and `NumberInput`. A printable key inserts all its text in one edit, including
+flags, combining marks, and multi-character IME commits. The cursor moves to
+the end of the resulting grapheme. Invalid UTF-8, command-modified text
+(Ctrl, Alt, Super, Hyper, Meta), or a key containing a control character is
+ignored. Shifted printable text is accepted.
+
+| Outcome | App behavior |
+| --- | --- |
+| `.ignored` | The key has no binding or the event contains no accepted text. |
+| `.handled` | The field accepted the edit or navigation key, including movement at a boundary. |
+| `.submit` | Enter in a single-line field. The value remains available to the app. |
+
+Paste must be valid UTF-8. Each field inserts the accepted text as one edit.
+
+| Field | Paste and input policy |
+| --- | --- |
+| `TextInput`, `PasswordInput` | Single-line paste drops C0, DEL, and C1 controls by default. With `.paste_whitespace = .space`, each CR, LF, or TAB becomes one space, including both bytes of CRLF. |
+| `TextArea` | Enter inserts a newline. Paste preserves tabs and LF, normalizes CRLF and lone CR to LF, and drops other C0, DEL, and C1 controls. |
+| `NumberInput` | Both keys and paste keep ASCII digits and optionally one leading minus sign. Other printable characters are skipped. For example, `-1x界2-` yields `-12` in an empty field with `allow_negative` enabled. No digits may be inserted before an existing minus. |
+
+`TextInput.Options.max_bytes` and `PasswordInput.Options.max_bytes` default
+to `null`. A key that would exceed this UTF-8 byte limit is ignored in full.
+A bounded paste skips an oversized scalar and continues with later scalars
+that fit. An initial value over the limit returns `error.TextTooLong`.
+
+Use `try field.update(.clear)`, `.home`, or `.{ .insert = codepoint }` for
+programmatic edits. Text and password fields copy initial values as supplied
+and preserve explicit scalar inserts such as tab. `NumberInput` filters both
+initial values and programmatic inserts. A programmatic insert exceeding the
+configured byte limit leaves the field unchanged. A failed allocation
+preserves both the contents and the cursor.
 
 ## Radio Markers
 

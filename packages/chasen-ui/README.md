@@ -92,18 +92,25 @@ The default build uses `chasen-core`. To add graphics-backed components, pass yo
 
 ## How It Fits With Chasen
 
-Chasen calls the app's input/update callbacks and decides when to call `view`.
-The app chooses which components receive input and where they draw. This diagram
-shows those responsibilities, rather than a complete runtime event sequence.
+Chasen delivers a terminal event to `app.handleEvent` and immediately calls
+`app.update` with the returned message. For a focused text field, the app
+forwards the key or paste event in that message and calls
+`try field.applyEvent(event)` during the update. The field copies the accepted
+text and reports `.ignored`, `.handled`, or `.submit`.
 
 ```mermaid
 flowchart TD
     Runtime["Chasen runtime"]
 
     subgraph Input["Input and updates"]
-        AppInput["app.handleEvent / app.update"]
-        ComponentInput["component.handleEvent / component.update"]
-        AppInput -->|"Optional delegation"| ComponentInput
+        AppInput["app.handleEvent"]
+        AppUpdate["app.update"]
+        Field["Focused field.applyEvent"]
+        ComponentInput["Other controls' handleEvent / update"]
+        AppInput -->|"Return an App.Msg for immediate update"| AppUpdate
+        AppUpdate -->|"Key or paste event"| Field
+        AppInput -->|"Map other controls' actions"| ComponentInput
+        AppUpdate -->|"Apply other controls' actions"| ComponentInput
     end
 
     subgraph Drawing["Drawing"]
@@ -118,7 +125,8 @@ flowchart TD
         ComponentView --> Draw
     end
 
-    Runtime -->|"Events / app messages"| AppInput
+    Runtime -->|"Terminal event"| AppInput
+    Runtime -->|"Timer or task message"| AppUpdate
     Runtime -->|"When rendering"| AppView
 
     classDef runtime fill:#f4f4f5,stroke:#71717a,color:#18181b;
@@ -127,14 +135,16 @@ flowchart TD
     classDef ui fill:#f0fdf4,stroke:#22c55e,color:#052e16;
 
     class Runtime runtime;
-    class AppInput,AppView,Layout app;
+    class AppInput,AppUpdate,AppView,Layout app;
     class ChildSurface,Draw core;
-    class ComponentInput,ComponentView ui;
+    class Field,ComponentInput,ComponentView ui;
 ```
 
 - Chasen owns terminal setup, event delivery, redraw decisions, and rendering.
 - The app owns component instances, event routing, and screen policy.
-- chasen-ui provides reusable input/update behavior and drawing inside supplied surfaces.
+- The key text and paste bytes are borrowed for this dispatch. Consume the
+  event in the immediate update. For deferred work, store an owned copy of
+  the needed data.
 
 See [Component Model](docs/COMPONENTS.md#component-model) for message mapping,
 redraw behavior, and state and text lifetimes.
@@ -209,7 +219,7 @@ pub fn main(init: std.process.Init) !void {
 
 | Area | Examples | Guide |
 | --- | --- | --- |
-| Input | `TextInput`, `TextArea`, `Select`, `Checkbox`, `Radio`, `Button` | [Components](docs/COMPONENTS.md#input) |
+| Input | `TextInput`, `TextArea`, `PasswordInput`, `NumberInput`, `Select`, `Checkbox`, `Radio`, `Button` | [Components](docs/COMPONENTS.md#input) |
 | Navigation | `ListViewport`, `ColumnList`, `BlockViewport`, `FocusList` | [Lists and navigation](docs/COMPONENTS.md#lists-and-navigation) |
 | Structure | `Panel`, `Overlay`, `Modal`, `Box`, `Table`, `Tree` | [Structure](docs/COMPONENTS.md#structure) |
 | Display | `Paragraph`, `StatusLine`, `Spinner`, `Badge`, `key_hint` | [Display](docs/COMPONENTS.md#display) |

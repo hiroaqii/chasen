@@ -11,6 +11,7 @@ pub const Viewport = viewport.Viewport;
 
 pub const text_input = @import("input/text_input.zig");
 pub const TextInput = text_input.TextInput;
+pub const InputOutcome = @import("input/text_edit.zig").InputOutcome;
 
 pub const text_area = @import("input/text_area.zig");
 pub const TextArea = text_area.TextArea;
@@ -135,4 +136,5 @@ test "chasen-ui imports chasen core" {
 
 test {
     std.testing.refAllDecls(@This());
+    _ = @import("input/input_event_test.zig");
 }

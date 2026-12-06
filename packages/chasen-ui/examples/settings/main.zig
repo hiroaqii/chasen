@@ -74,7 +74,7 @@ const App = struct {
     pub const Msg = union(enum) {
         pub const undelivered_policy = .plain;
 
-        username: ui.TextInput.Msg,
+        username: chasen.Event,
         notifications: ui.Checkbox.Msg,
         compact_layout: ui.Checkbox.Msg,
         save: ui.Button.Msg,
@@ -121,14 +121,9 @@ const App = struct {
             else => {},
         }
 
-        // Component-level key handling is delegated only to the selected
-        // component, then wrapped in the app Msg type. This is the same
-        // handleEvent -> app Msg -> update flow used by the smaller examples.
+        // Only the focused field receives borrowed input in the immediate update.
         return switch (self.selected) {
-            .username => if (self.username) |*username|
-                if (username.handleEvent(event)) |msg| .{ .username = msg } else null
-            else
-                null,
+            .username => if (self.username != null and (event == .key_press or event == .paste)) .{ .username = event } else null,
             .notifications => if (self.notifications.handleEvent(event)) |msg|
                 .{ .notifications = msg }
             else
@@ -150,13 +145,10 @@ const App = struct {
 
     pub fn update(self: *App, msg: Msg, ctx: *chasen.Ctx(Msg)) !void {
         switch (msg) {
-            .username => |input_msg| {
-                if (input_msg == .submit) {
-                    self.selected = self.selected.next();
-                } else {
-                    self.clearSaved();
-                    try self.username.?.update(input_msg);
-                }
+            .username => |event| switch (try self.username.?.applyEvent(event)) {
+                .submit => self.selected = self.selected.next(),
+                .handled => self.clearSaved(),
+                .ignored => ctx.redraw().skip(),
             },
             .notifications => |checkbox_msg| {
                 self.clearSaved();

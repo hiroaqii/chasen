@@ -5,13 +5,8 @@ const text_edit = @import("text_edit.zig");
 /// A single-line text input component.
 ///
 /// `TextInput` owns its editable UTF-8 buffer and cursor position. Applications
-/// normally keep one instance in their model, call `handleEvent` from their app
-/// event handler, forward returned messages to `update`, and call `view` from
-/// their app view.
-///
-/// The component emits `.submit` for Enter but does not clear itself. This lets
-/// the application decide whether submit means form submission, search,
-/// validation, or some other action.
+/// keep the field in their model and call `applyEvent` in their synchronous
+/// update. Enter returns `.submit` and leaves the value available to the app.
 pub const TextInput = struct {
     /// Allocator used for the owned text buffer.
     allocator: std.mem.Allocator,
@@ -27,18 +22,25 @@ pub const TextInput = struct {
     /// Text shown when the input is empty. Borrowed; must outlive the component.
     placeholder: []const u8 = "",
 
+    max_bytes: ?usize = null,
+    paste_whitespace: PasteWhitespace = .strip,
+
+    /// Single-line paste can strip whitespace controls or turn each into a space.
+    pub const PasteWhitespace = text_edit.PasteWhitespace;
+
     /// Initial values used when constructing a `TextInput`.
     pub const Options = struct {
         /// Initial input contents. The bytes are copied into the component.
         value: []const u8 = "",
         /// Placeholder text borrowed by the component for its lifetime.
         placeholder: []const u8 = "",
+        /// Maximum UTF-8 byte length, including the initial value.
+        max_bytes: ?usize = null,
+        /// Treatment of CR, LF and TAB in paste. Other controls are discarded.
+        paste_whitespace: PasteWhitespace = .strip,
     };
 
-    /// Messages understood by `TextInput.update`.
-    ///
-    /// Applications can either use `handleEvent` to create these messages from
-    /// Chasen key events, or construct them directly for custom bindings.
+    /// Value-only editing commands for custom bindings and programmatic updates.
     pub const Msg = union(enum) {
         /// Insert one Unicode scalar at the current cursor position.
         insert: u21,
@@ -58,9 +60,6 @@ pub const TextInput = struct {
         clear,
         /// Enter was pressed. `update` treats this as a no-op.
         submit,
-        /// Insert UTF-8 text from storage separate from the input buffer.
-        /// `update` copies the slice and returns `error.InvalidUtf8` for invalid text.
-        insert_text: []const u8,
     };
 
     /// Rendering options for `TextInput.view`.
@@ -76,11 +75,17 @@ pub const TextInput = struct {
     /// Create a text input with copied initial contents.
     ///
     /// The caller owns the returned component and must call `deinit` exactly
-    /// once when the component is no longer needed.
+    /// once when the component is no longer needed. An initial value larger
+    /// than `max_bytes` returns `error.TextTooLong`.
     pub fn init(allocator: std.mem.Allocator, opts: Options) !TextInput {
+        if (opts.max_bytes) |limit| {
+            if (opts.value.len > limit) return error.TextTooLong;
+        }
         var input: TextInput = .{
             .allocator = allocator,
             .placeholder = opts.placeholder,
+            .max_bytes = opts.max_bytes,
+            .paste_whitespace = opts.paste_whitespace,
         };
         try input.value.appendSlice(allocator, opts.value);
         input.cursor = input.value.items.len;
@@ -96,7 +101,7 @@ pub const TextInput = struct {
     /// Return the current input contents.
     ///
     /// The returned slice is borrowed from the component and becomes invalid
-    /// after the next mutating `update` call or `deinit`.
+    /// after the next mutation or `deinit`.
     pub fn text(self: *const TextInput) []const u8 {
         return self.value.items;
     }
@@ -105,11 +110,11 @@ pub const TextInput = struct {
     ///
     /// Text editing messages mutate the owned buffer and cursor. `.submit` is
     /// intentionally a no-op so the parent application can handle submission
-    /// policy itself.
+    /// policy itself. A scalar that would exceed `max_bytes` leaves the field
+    /// unchanged.
     pub fn update(self: *TextInput, msg: Msg) !void {
         switch (msg) {
-            .insert => |cp| self.cursor = try text_edit.insertCodepoint(self.allocator, &self.value, self.cursor, cp),
-            .insert_text => |text_bytes| self.cursor = try text_edit.insertBytes(self.allocator, &self.value, self.cursor, text_bytes),
+            .insert => |cp| try text_edit.insertCodepoint(self, cp, self.max_bytes),
             .backspace => self.backspace(),
             .delete => self.delete(),
             .move_left => self.moveLeft(),
@@ -124,21 +129,11 @@ pub const TextInput = struct {
         }
     }
 
-    /// Convert a Chasen event into a `TextInput` message when the event belongs
-    /// to the component.
-    ///
-    /// A single printable scalar maps to `.insert`. Multi-scalar printable
-    /// text maps to `.insert_text`, which borrows the text for this event.
-    /// Enter, Backspace, Delete, Left, Right, Home, and End map to their
-    /// editing messages. Ctrl, Alt, Super, Hyper, and Meta text input is
-    /// ignored so applications can reserve those bindings for app-level
-    /// shortcuts.
-    pub fn handleEvent(self: *const TextInput, event: chasen.Event) ?Msg {
-        _ = self;
-        return switch (event) {
-            .key_press => |key| keyToMsg(key),
-            else => null,
-        };
+    /// Apply a key or paste synchronously and copy accepted text into the field.
+    /// A key must fit in full. Paste skips controls and scalars that do not
+    /// fit. The outcome can be stored after the event's text expires.
+    pub fn applyEvent(self: *TextInput, event: chasen.Event) !text_edit.InputOutcome {
+        return text_edit.applyEvent(self, event, .{ .single_line = self.paste_whitespace }, self.max_bytes);
     }
 
     /// Draw the input into the provided one-line surface region.
@@ -187,18 +182,6 @@ pub const TextInput = struct {
         return text_edit.visibleLine(self.text(), self.cursor, width, chasen.text);
     }
 };
-
-fn keyToMsg(key: chasen.Key) ?TextInput.Msg {
-    if (key.matches(chasen.Key.enter, .{})) return .submit;
-    if (key.matches(chasen.Key.backspace, .{})) return .backspace;
-    if (key.matches(chasen.Key.delete, .{})) return .delete;
-    if (key.matches(chasen.Key.left, .{})) return .move_left;
-    if (key.matches(chasen.Key.right, .{})) return .move_right;
-    if (key.matches(chasen.Key.home, .{})) return .home;
-    if (key.matches(chasen.Key.end, .{})) return .end;
-
-    return text_edit.keyInsertMsg(TextInput.Msg, key);
-}
 
 test "TextInput inserts codepoints at the cursor" {
     var input = try TextInput.init(std.testing.allocator, .{});
@@ -295,57 +278,6 @@ test "TextInput insertion repairs cursor placed inside grapheme cluster" {
     try input.update(.{ .insert = 'X' });
     try std.testing.expectEqualStrings("aXe\u{301}b", input.text());
     try std.testing.expectEqual(@as(usize, "aX".len), input.cursor);
-}
-
-test "TextInput maps printable key events to messages" {
-    var input = try TextInput.init(std.testing.allocator, .{});
-    defer input.deinit();
-
-    try std.testing.expectEqual(TextInput.Msg{ .insert = 'x' }, input.handleEvent(.{
-        .key_press = .{ .codepoint = 'x', .text = "x" },
-    }).?);
-    try std.testing.expectEqual(TextInput.Msg.backspace, input.handleEvent(.{
-        .key_press = .{ .codepoint = 127 },
-    }).?);
-    try std.testing.expectEqual(TextInput.Msg.submit, input.handleEvent(.{
-        .key_press = .{ .codepoint = '\r' },
-    }).?);
-}
-
-test "TextInput ignores special keys and modified text input" {
-    var input = try TextInput.init(std.testing.allocator, .{});
-    defer input.deinit();
-
-    try std.testing.expect(input.handleEvent(.{
-        .key_press = .{ .codepoint = chasen.Key.up },
-    }) == null);
-    try std.testing.expect(input.handleEvent(.{
-        .key_press = .{ .codepoint = 'x', .text = "x", .mods = .{ .ctrl = true } },
-    }) == null);
-    try std.testing.expect(input.handleEvent(.{
-        .key_press = .{ .codepoint = 0x80, .text = "\xc2\x80" },
-    }) == null);
-}
-
-test "TextInput maps navigation key events to messages" {
-    var input = try TextInput.init(std.testing.allocator, .{});
-    defer input.deinit();
-
-    try std.testing.expectEqual(TextInput.Msg.delete, input.handleEvent(.{
-        .key_press = .{ .codepoint = chasen.Key.delete },
-    }).?);
-    try std.testing.expectEqual(TextInput.Msg.move_left, input.handleEvent(.{
-        .key_press = .{ .codepoint = chasen.Key.left },
-    }).?);
-    try std.testing.expectEqual(TextInput.Msg.move_right, input.handleEvent(.{
-        .key_press = .{ .codepoint = chasen.Key.right },
-    }).?);
-    try std.testing.expectEqual(TextInput.Msg.home, input.handleEvent(.{
-        .key_press = .{ .codepoint = chasen.Key.home },
-    }).?);
-    try std.testing.expectEqual(TextInput.Msg.end, input.handleEvent(.{
-        .key_press = .{ .codepoint = chasen.Key.end },
-    }).?);
 }
 
 test "TextInput visible cursor column stays inside width" {

@@ -15,7 +15,7 @@ const App = struct {
     pub const Msg = union(enum) {
         pub const undelivered_policy = .plain;
 
-        quantity: ui.NumberInput.Msg,
+        input_event: chasen.Event,
         quit,
     };
 
@@ -36,34 +36,25 @@ const App = struct {
     }
 
     pub fn handleEvent(self: *const App, event: chasen.Event) ?Msg {
-        // App-level shortcuts get first chance. Escape quits instead of being
-        // forwarded to the NumberInput.
         switch (event) {
             .key_press => |key| {
                 if (key.matches(chasen.Key.escape, .{})) return .quit;
             },
-            else => {},
+            .paste => {},
+            else => return null,
         }
-
-        // Component-level key handling is delegated to NumberInput, then
-        // wrapped in the app's Msg type.
-        if (self.quantity) |*quantity| {
-            if (quantity.handleEvent(event)) |msg| {
-                return .{ .quantity = msg };
-            }
-        }
-        return null;
+        // Chasen calls update immediately, while the event text is still valid.
+        return if (self.quantity != null) .{ .input_event = event } else null;
     }
 
     pub fn update(self: *App, msg: Msg, ctx: *chasen.Ctx(Msg)) !void {
         switch (msg) {
-            .quantity => |quantity_msg| {
-                if (quantity_msg == .submit) {
+            .input_event => |event| switch (try self.quantity.?.applyEvent(event)) {
+                .ignored => ctx.redraw().skip(),
+                .handled => self.clearStatus(),
+                .submit => {
                     try self.setStatus();
-                } else {
-                    self.clearStatus();
-                    try self.quantity.?.update(quantity_msg);
-                }
+                },
             },
             .quit => ctx.quit(),
         }

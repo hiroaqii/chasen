@@ -4,8 +4,8 @@ const ui = @import("chasen_ui");
 
 // This example shows a TextInput component that owns editable text memory.
 //
-// The app initializes the component with the app allocator, routes input
-// events through handleEvent, and decides what submit means in update.
+// The app forwards the terminal event to update, where the field applies the
+// edit and the app decides what to do on submit.
 const App = struct {
     allocator: ?std.mem.Allocator = null,
     input: ?ui.TextInput = null,
@@ -14,7 +14,7 @@ const App = struct {
     pub const Msg = union(enum) {
         pub const undelivered_policy = .plain;
 
-        input: ui.TextInput.Msg,
+        input_event: chasen.Event,
         quit,
     };
 
@@ -39,38 +39,26 @@ const App = struct {
     }
 
     pub fn handleEvent(self: *const App, event: chasen.Event) ?Msg {
-        // App-level shortcuts get first chance. Escape quits instead of being
-        // forwarded to the TextInput.
         switch (event) {
             .key_press => |key| {
                 if (key.matches(chasen.Key.escape, .{})) return .quit;
             },
-            else => {},
+            .paste => {},
+            else => return null,
         }
-
-        // Component-level key handling is delegated to TextInput, then wrapped
-        // in the app's Msg type so update remains the only mutation point.
-        if (self.input) |*input| {
-            if (input.handleEvent(event)) |msg| {
-                return .{ .input = msg };
-            }
-        }
-        return null;
+        // Chasen calls update immediately, while the event text is still valid.
+        return if (self.input != null) .{ .input_event = event } else null;
     }
 
     pub fn update(self: *App, msg: Msg, ctx: *chasen.Ctx(Msg)) !void {
         switch (msg) {
-            .input => |input_msg| {
-                // Component messages still pass through the app update.
-                // This is where the app can observe submit/change events and
-                // update its own model before delegating to the component.
-                if (input_msg == .submit) {
+            .input_event => |event| switch (try self.input.?.applyEvent(event)) {
+                .ignored => ctx.redraw().skip(),
+                .handled => self.clearSubmitted(),
+                .submit => {
                     try self.setSubmitted(self.input.?.text());
                     try self.input.?.update(.clear);
-                } else {
-                    self.clearSubmitted();
-                    try self.input.?.update(input_msg);
-                }
+                },
             },
             .quit => ctx.quit(),
         }

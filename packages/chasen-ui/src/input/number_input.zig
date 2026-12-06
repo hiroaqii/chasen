@@ -1,5 +1,6 @@
 const std = @import("std");
 const chasen = @import("chasen");
+const text_edit = @import("text_edit.zig");
 const TextInput = @import("text_input.zig").TextInput;
 
 /// A single-line integer input component.
@@ -44,9 +45,7 @@ pub const NumberInput = struct {
         };
         errdefer input.deinit();
 
-        for (opts.value) |byte| {
-            try input.update(.{ .insert = byte });
-        }
+        for (opts.value) |byte| try input.update(.{ .insert = byte });
         return input;
     }
 
@@ -59,7 +58,7 @@ pub const NumberInput = struct {
     /// Return the current input contents.
     ///
     /// The returned slice is borrowed from the component and becomes invalid
-    /// after the next mutating `update` call or `deinit`.
+    /// after the next mutation or `deinit`.
     pub fn text(self: *const NumberInput) []const u8 {
         return self.input.text();
     }
@@ -78,19 +77,19 @@ pub const NumberInput = struct {
     pub fn update(self: *NumberInput, msg: Msg) !void {
         switch (msg) {
             .insert => |codepoint| {
-                if (self.acceptsInsert(codepoint)) {
+                if (self.insertRule().accepts(codepoint, 0)) {
                     try self.input.update(.{ .insert = codepoint });
                 }
             },
-            .insert_text => {}, // NumberInput accepts one numeric key at a time.
             else => try self.input.update(msg),
         }
     }
 
-    /// Convert a Chasen event into a `NumberInput` message when applicable.
-    pub fn handleEvent(self: *const NumberInput, event: chasen.Event) ?Msg {
-        const msg = self.input.handleEvent(event) orelse return null;
-        return if (msg == .insert_text) null else msg;
+    /// Insert all accepted digits and at most one leading minus in one edit.
+    /// A key must be entirely printable. Both keys and paste skip non-numeric
+    /// scalars and ignore an invalid UTF-8 event in full.
+    pub fn applyEvent(self: *NumberInput, event: chasen.Event) !text_edit.InputOutcome {
+        return text_edit.applyEvent(&self.input, event, .{ .number = self.insertRule() }, self.input.max_bytes);
     }
 
     /// Draw the input into the provided one-line surface region.
@@ -98,14 +97,10 @@ pub const NumberInput = struct {
         self.input.view(surface, opts);
     }
 
-    fn acceptsInsert(self: *const NumberInput, codepoint: u21) bool {
-        if (codepoint >= '0' and codepoint <= '9') {
-            return std.mem.indexOfScalar(u8, self.input.value.items, '-') == null or self.input.cursor > 0;
-        }
-        if (codepoint != '-') return false;
-        if (!self.allow_negative) return false;
-        if (self.input.cursor != 0) return false;
-        return std.mem.indexOfScalar(u8, self.input.value.items, '-') == null;
+    fn insertRule(self: *const NumberInput) text_edit.NumberRule {
+        if (self.input.cursor != 0) return .digits;
+        if (std.mem.startsWith(u8, self.text(), "-")) return .blocked;
+        return if (self.allow_negative) .leading_minus else .digits;
     }
 };
 
@@ -164,28 +159,4 @@ test "NumberInput delegates navigation and deletion" {
     try input.update(.move_left);
     try input.update(.backspace);
     try std.testing.expectEqualStrings("13", input.text());
-}
-
-test "NumberInput maps key events through TextInput" {
-    var input = try NumberInput.init(std.testing.allocator, .{});
-    defer input.deinit();
-
-    try std.testing.expectEqual(NumberInput.Msg{ .insert = '8' }, input.handleEvent(.{
-        .key_press = .{ .codepoint = '8', .text = "8" },
-    }).?);
-    try std.testing.expectEqual(NumberInput.Msg.submit, input.handleEvent(.{
-        .key_press = .{ .codepoint = '\r' },
-    }).?);
-}
-
-test "NumberInput keeps multi-scalar text out of its numeric buffer" {
-    var input = try NumberInput.init(std.testing.allocator, .{ .value = "42" });
-    defer input.deinit();
-
-    try std.testing.expect(input.handleEvent(.{ .key_press = .{
-        .codepoint = chasen.Key.multicodepoint,
-        .text = "🇫🇮",
-    } }) == null);
-    try input.update(.{ .insert_text = "x7" });
-    try std.testing.expectEqualStrings("42", input.text());
 }

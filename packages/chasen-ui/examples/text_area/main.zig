@@ -15,7 +15,7 @@ const App = struct {
     pub const Msg = union(enum) {
         pub const undelivered_policy = .plain;
 
-        area: ui.TextArea.Msg,
+        input_event: chasen.Event,
         save,
         quit,
     };
@@ -45,27 +45,17 @@ const App = struct {
                 if (key.matches(chasen.Key.escape, .{})) return .quit;
                 if (key.matches('s', .{ .ctrl = true })) return .save;
             },
-            else => {},
+            .paste => {},
+            else => return null,
         }
-
-        // Component-level editing is delegated to TextArea, then wrapped in the
-        // app's Msg type so update remains the only mutation point.
-        if (self.area) |*area| {
-            if (area.handleEvent(event)) |msg| {
-                return .{ .area = msg };
-            }
-        }
-        return null;
+        // Chasen calls update immediately, while the event text is still valid.
+        return if (self.area != null) .{ .input_event = event } else null;
     }
 
     pub fn update(self: *App, msg: Msg, ctx: *chasen.Ctx(Msg)) !void {
         switch (msg) {
-            .area => |area_msg| {
-                // Component messages still pass through the app update. This
-                // keeps mutation centralized and lets the app layer observe or
-                // reject edits before delegating to TextArea.
-                self.clearSaved();
-                try self.area.?.update(area_msg);
+            .input_event => |event| {
+                if (try self.area.?.applyEvent(event) == .handled) self.clearSaved() else ctx.redraw().skip();
             },
             .save => {
                 if (self.area) |*area| {
