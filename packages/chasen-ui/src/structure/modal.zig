@@ -49,7 +49,7 @@ pub const Modal = struct {
         pub fn view(self: *const Frame) void {
             if (self.opts.backdrop) {
                 var overlay_surface = self.surface.child(self.overlay_rect);
-                overlay_surface.fillAll(.{
+                overlay_surface.fillAllBorrowed(.{
                     .char = .{ .grapheme = " ", .width = 1 },
                     .style = self.opts.backdrop_style,
                 });

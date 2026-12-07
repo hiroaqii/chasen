@@ -214,8 +214,10 @@ an internal wake makes this progress while the application is idle.
 See [Timer Notice ownership](docs/RUNTIME_MESSAGE_OWNERSHIP.md#timer-notice-ownership)
 and [timer timing and lifecycle](docs/RUNTIME.md#timers-and-frames).
 
-For text created during `view`, use `printAt` or `copyTextAt`. Borrowed text must
-remain valid until rendering finishes; do not borrow local stack buffers.
+For text created during `view`, use `textAt` to copy a slice or `printAt` to
+format directly into the frame arena. Cell writes and fills also copy by
+default. Use borrowed drawing methods when the bytes stay valid and unchanged
+until the terminal render finishes, after `view` returns.
 Image path loads require a configured `runWith` image loader; the default reports
 `.unsupported`. See [foreground commands](docs/RUNTIME.md#foreground-commands)
 for target OS requirements and terminal stdio routing.

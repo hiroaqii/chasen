@@ -35,7 +35,7 @@ pub const LoadingIndicator = struct {
     pub fn view(self: *const LoadingIndicator, surface: *chasen.Surface, opts: ViewOptions) void {
         const available = surface.size();
         if (available.width == 0 or available.height == 0) return;
-        surface.fillAll(.{ .char = .{ .grapheme = " ", .width = 1 }, .style = opts.style });
+        surface.fillAllBorrowed(.{ .char = .{ .grapheme = " ", .width = 1 }, .style = opts.style });
         const dims = loading.dimensions(self.kind, opts.size);
         for (0..@min(available.height, dims.height)) |row| {
             for (0..@min(available.width, dims.width)) |col| {
@@ -43,7 +43,7 @@ pub const LoadingIndicator = struct {
                 if (cell.intensity == 0) continue;
                 var style = opts.style;
                 style.dim = style.dim or cell.intensity < 0.5;
-                surface.writeCell(@intCast(col), @intCast(row), .{
+                surface.writeCellBorrowed(@intCast(col), @intCast(row), .{
                     .char = .{ .grapheme = cell.glyph, .width = 1 },
                     .style = style,
                 });
@@ -58,7 +58,7 @@ test "LoadingIndicator clips graphics and labels without touching neighbors" {
     var ts: chasen.testing.TestSurface = undefined;
     try ts.init(8, 5);
     defer ts.deinit();
-    ts.surface.fillAll(.{ .char = .{ .grapheme = ".", .width = 1 } });
+    ts.surface.fillAllBorrowed(.{ .char = .{ .grapheme = ".", .width = 1 } });
     var child = ts.surface.child(.{ .col = 2, .row = 1, .width = 1, .height = 2 });
     const indicator = LoadingIndicator.init(.{ .kind = .blocks, .label = "Loading" });
     indicator.view(&child, .{ .size = .large });

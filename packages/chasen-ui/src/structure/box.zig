@@ -49,7 +49,7 @@ pub const Box = struct {
         _ = self;
         if (surface.size().width == 0 or surface.size().height == 0 or !opts.fill) return;
 
-        surface.fillAll(.{
+        surface.fillAllBorrowed(.{
             .char = .{ .grapheme = " ", .width = 1 },
             .style = opts.fill_style,
         });

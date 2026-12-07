@@ -177,7 +177,7 @@ fn drawSegment(surface: *Surface, cursor: *Cursor, max_x: u16, str: []const u8, 
     const clipped = text.clipToWidth(str, remaining);
     if (clipped.len == 0) return;
 
-    _ = try surface.copyTextAt(cursor.x, cursor.y, clipped, ts);
+    _ = try surface.textAt(cursor.x, cursor.y, clipped, ts);
     cursor.x += text.displayWidth(clipped);
 }
 

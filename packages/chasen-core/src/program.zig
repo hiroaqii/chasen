@@ -582,7 +582,7 @@ test "event resize forces render and Renderer keeps view paint trace order" {
 test "Renderer preserves sibling and next-row text at wide grapheme boundaries" {
     const App = struct {
         pub fn view(_: *const @This(), sfc: *Surface) !void {
-            sfc.fillAll(.{ .char = .{ .grapheme = "#", .width = 1 } });
+            sfc.fillAllBorrowed(.{ .char = .{ .grapheme = "#", .width = 1 } });
             var child = sfc.child(.{ .col = 1, .row = 0, .width = 4, .height = 1 });
             _ = child.borrowTextAt(0, 0, "abcあ", .{});
             _ = sfc.borrowTextAt(5, 0, "S", .{});

@@ -117,7 +117,7 @@ pub const TextInput = struct {
         surface: *chasen.Surface,
     ) !void {
         _ = state;
-        _ = try surface.copyTextAt(0, 0, opts.value, .{});
+        _ = try surface.textAt(0, 0, opts.value, .{});
         if (opts.focused) surface.showCursor(0, 0);
     }
 };
@@ -279,18 +279,22 @@ For introductory drawing examples and text lifetimes, see [Surface Drawing](SURF
 API sketch (handle errors and return values at the call site):
 
 ```zig
-surface.size();
-surface.frameAllocator();
-surface.writeCell(col, row, cell);
-surface.readCell(col, row);
-surface.borrowTextAt(col, row, text, style);
-surface.copyText(text);
-surface.copyTextAt(col, row, text, style);
-surface.printAt(col, row, style, "value: {d}", .{value});
-surface.displayWidth(text);
-surface.fill(rect, cell);
+_ = surface.size();
+_ = surface.frameAllocator();
+try surface.writeCell(col, row, cell);
+surface.writeCellBorrowed(col, row, cell);
+_ = surface.readCell(col, row);
+const frame_text = try surface.copyText(text);
+_ = surface.borrowTextAt(col, row, frame_text, style);
+_ = try surface.textAt(col, row, text, style);
+_ = try surface.printAt(col, row, style, "value: {d}", .{value});
+_ = surface.displayWidth(text);
+try surface.fill(rect, cell);
+try surface.fillAll(cell);
+surface.fillBorrowed(rect, cell);
+surface.fillAllBorrowed(cell);
 surface.clear(rect);
-surface.child(rect);
+_ = surface.child(rect);
 surface.scroll(rect, rows);
 surface.showCursor(col, row);
 surface.hideCursor();
@@ -308,28 +312,28 @@ trailing/continuation-cell marker for the second cell of wide text. Components
 that need wide-text traversal should use their own text model or an explicit
 helper, not width-zero cells as hidden structural state.
 
-`writeCell` borrows `cell.char.grapheme`; keep the bytes alive until the current
-render finishes. `readCell` also returns a borrowed view of the screen buffer.
-Use it for same-frame inspection or read-modify-write operations. Do not store
-the returned `Cell` in model or component state unless you copy
-`cell.char.grapheme` into app-owned memory.
+`writeCell`, `fill`, and `fillAll` take a frame-owned copy of
+`cell.char.grapheme`. Their `Borrowed` variants require the bytes to remain
+valid and unchanged through the terminal render. `readCell` returns a borrowed
+view of the screen buffer. For a same-frame style change, update the returned
+`Cell` and call `writeCellBorrowed` while its grapheme still meets that
+contract. Copy the grapheme into app-owned memory to retain it in component
+state across frames.
 
-`readCell` -> mutation -> `writeCell` is therefore a text/style roundtrip, not a
-lossless backend-cell roundtrip. If a surface contains terminal images and an
-app performs full-screen traversal, redraw the images afterward or use a future
-image-aware traversal helper.
+The round trip covers the public text and style fields. When traversing a
+surface that contains terminal images, redraw the images afterward.
 
 Use `child(rect)` for clipping and nested layout. A child surface is clipped to
 the requested rectangle, clamped to the parent bounds, and shares the same frame
 allocator as its parent. Coordinates passed to drawing APIs on a child are local
-to that child. For example, `child.copyTextAt(0, 0, ...)` draws at the top-left
+to that child. For example, `child.textAt(0, 0, ...)` draws at the top-left
 of the child rectangle, not the top-left of the root surface.
 
-`borrowTextAt`, `copyTextAt`, and `printAt` draw one unwrapped line and rely on
-the current surface for
-clipping. On a child surface, long text is clipped by the child width and does
-not draw into sibling or parent regions. Use this for component-local viewports
-such as panels, table cells, text fields, and scroll windows.
+`borrowTextAt`, `textAt`, and `printAt` draw one unwrapped line and rely on
+the current surface for clipping. On a child surface, long text is clipped by
+the child width and does not draw into sibling or parent regions. Use this for
+component-local viewports such as panels, table cells, text fields, and scroll
+windows.
 
 `showCursor` also uses coordinates relative to the surface it is called on.
 Calling `child.showCursor(4, 2)` places the terminal cursor inside the child at
@@ -339,19 +343,9 @@ local cursor positions back to root-surface coordinates.
 `fill`, `clear`, and `scroll` operate within the given rectangle and are safe
 for component-local drawing.
 
-`borrowTextAt` and `Column.borrowText` are borrowed text APIs. They do not copy
-the string; the bytes must stay valid until the current frame finishes
-rendering. Static strings, app-owned model text, and component-owned buffers are
-safe. Stack buffers created during `view` are not safe:
-
-```zig
-var buf: [32]u8 = undefined;
-const text = std.fmt.bufPrint(&buf, "count: {d}", .{count}) catch "";
-_ = surface.borrowTextAt(0, 0, text, .{}); // invalid: text dies before render
-```
-
-Use `printAt` for formatted text and `copyText` / `copyTextAt` for dynamic text
-that must be made frame-owned:
+`textAt` and `Column.text` copy dynamic text. Use `printAt` for formatted
+text. When a component draws borrowed text in a `void` callback, prepare a
+frame-owned slice in the caller with `Surface.copyText`:
 
 ```zig
 _ = try surface.printAt(0, 0, .{}, "count: {d}", .{count});
@@ -422,8 +416,9 @@ try ts.expectSnapshot("title \nbody  \nfooter");
 and includes padding spaces out to the full surface width. Use
 `ts.surface.readCell` or `ts.expectCellText` directly when a test needs to
 inspect style, cursor behavior, wide-character layout, or individual cells.
-Remember that `readCell` returns borrowed grapheme data; test assertions should
-inspect it immediately.
+Keep borrowed input valid and unchanged until the last test read of a cell or
+slice that references it. `readCell` borrows the grapheme for inspection and
+does not extend its lifetime.
 
 ## Animation
 

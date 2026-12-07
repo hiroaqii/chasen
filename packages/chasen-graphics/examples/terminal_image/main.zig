@@ -61,7 +61,7 @@ const TerminalImageExample = struct {
             try image_surface.drawTerminalImage(handle, chasen_graphics_chasen.coverArtTerminalImageOptions());
             _ = sfc.borrowTextAt(0, 4, "Loaded image through the optional Chasen adapter.", .{ .fg = .{ .index = 2 } });
         } else if (self.load_error) |reason| {
-            sfc.fill(image_area, .{
+            sfc.fillBorrowed(image_area, .{
                 .char = .{ .grapheme = ".", .width = 1 },
                 .style = .{ .dim = true },
             });
@@ -72,7 +72,7 @@ const TerminalImageExample = struct {
             };
             _ = sfc.borrowTextAt(0, 4, label, .{ .fg = .{ .index = 1 } });
         } else {
-            sfc.fill(image_area, .{
+            sfc.fillBorrowed(image_area, .{
                 .char = .{ .grapheme = ".", .width = 1 },
                 .style = .{ .dim = true },
             });

@@ -2,8 +2,9 @@ const std = @import("std");
 const style = @import("style.zig");
 
 pub const CellChar = struct {
-    /// UTF-8 grapheme bytes. Borrowed by `Surface.writeCell` and borrowed from
-    /// the screen buffer by `Surface.readCell`.
+    /// UTF-8 grapheme bytes. Surface cell writes and fills copy these bytes
+    /// into the frame arena; their Borrowed variants keep the slice instead.
+    /// readCell returns the screen's slice with its original lifetime.
     grapheme: []const u8 = " ",
 
     /// Display width in terminal cells.

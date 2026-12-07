@@ -3,7 +3,7 @@ const vaxis = @import("vaxis");
 const cell_mod = @import("cell.zig");
 const style = @import("style.zig");
 const terminal_image = @import("terminal_image.zig");
-const text = @import("text.zig");
+const text_mod = @import("text.zig");
 const vaxis_convert = @import("vaxis_convert.zig");
 const TextStyle = style.TextStyle;
 
@@ -111,11 +111,28 @@ pub const Surface = struct {
         return self.arena;
     }
 
-    /// Write one cell at `col`, `row`.
-    ///
-    /// Out-of-bounds writes are ignored by libvaxis.
-    pub fn writeCell(self: *Surface, col: u16, row: u16, cell: Cell) void {
+    /// Write one cell, copying its grapheme into the frame arena. A clipped
+    /// write does not allocate. On allocation failure the cell is unchanged.
+    pub fn writeCell(self: *Surface, col: u16, row: u16, cell: Cell) !void {
+        if (!self.containsCell(col, row)) return;
+        self.vaxisWindow().writeCell(col, row, try self.copyCell(cell));
+    }
+
+    /// Write without allocating. Keep the grapheme bytes valid and unchanged
+    /// through render completion, or through their last read on a TestSurface.
+    pub fn writeCellBorrowed(self: *Surface, col: u16, row: u16, cell: Cell) void {
+        if (!self.containsCell(col, row)) return;
         self.vaxisWindow().writeCell(col, row, vaxis_convert.cellToVaxis(cell));
+    }
+
+    fn copyCell(self: *Surface, cell: Cell) !vaxis.Cell {
+        var copied = cell;
+        copied.char.grapheme = try self.copyText(cell.char.grapheme);
+        return vaxis_convert.cellToVaxis(copied);
+    }
+
+    fn containsCell(self: *const Surface, col: u16, row: u16) bool {
+        return self.clippedCellRect(.{ .col = col, .row = row, .width = 1, .height = 1 }) != null;
     }
 
     /// Read one cell at `col`, `row`.
@@ -134,19 +151,17 @@ pub const Surface = struct {
     /// `overflow`, while text that ends exactly at the right edge does not.
     ///
     /// This is the explicit borrowed-text escape hatch. The string is not
-    /// copied, so the caller must guarantee that `str` stays valid until the
-    /// current frame finishes rendering.
+    /// copied, so keep `str` valid and unchanged until the current frame
+    /// finishes rendering. On TestSurface keep it through its last read.
     ///
-    /// Good inputs are string literals, model/state-owned text, and
-    /// component-owned buffers that outlive the frame. Do not pass stack
-    /// buffers, `std.fmt.bufPrint` results, or allocations that may be freed
-    /// before render completion. For text created during `view`, prefer
-    /// `copyTextAt` or `printAt`.
+    /// Use string literals or model and component buffers that stay unchanged
+    /// through rendering. For a temporary or reusable buffer, use `textAt`.
+    /// Use `printAt` to format directly into frame memory.
     pub fn borrowTextAt(self: *Surface, col: u16, row: u16, str: []const u8, ts: TextStyle) PrintResult {
         const win = self.vaxisWindow();
         var prefix = str;
         var remaining = win.width -| col;
-        var iter = text.graphemeIterator(str);
+        var iter = text_mod.graphemeIterator(str);
         while (iter.next()) |grapheme| {
             const bytes = grapheme.bytes(str);
             // Let the backend retain its existing full-row and LF terminals.
@@ -184,7 +199,7 @@ pub const Surface = struct {
     /// Use this for dynamic text that already exists as a slice but may not
     /// live until render completion. It is the safe default when a caller is
     /// unsure whether `borrowTextAt` is valid.
-    pub fn copyTextAt(self: *Surface, col: u16, row: u16, str: []const u8, ts: TextStyle) !PrintResult {
+    pub fn textAt(self: *Surface, col: u16, row: u16, str: []const u8, ts: TextStyle) !PrintResult {
         const copied = try self.copyText(str);
         return self.borrowTextAt(col, row, copied, ts);
     }
@@ -209,12 +224,61 @@ pub const Surface = struct {
     /// Return the terminal display width of `str`.
     pub fn displayWidth(self: *const Surface, str: []const u8) u16 {
         _ = self;
-        return text.displayWidth(str);
+        return text_mod.displayWidth(str);
     }
 
-    /// Fill `rect` with `cell`.
-    pub fn fill(self: *Surface, rect: Rect, cell: Cell) void {
-        self.windowForRect(rect).fill(vaxis_convert.cellToVaxis(cell));
+    /// Fill the visible part of `rect` with one frame-owned copy of the
+    /// grapheme. A fully clipped rect does not allocate. On allocation
+    /// failure the entire target is unchanged.
+    pub fn fill(self: *Surface, rect: Rect, cell: Cell) !void {
+        const visible = self.clippedCellRect(rect) orelse return;
+        const copied = try self.copyCell(cell);
+        self.windowForRect(visible).fill(copied);
+    }
+
+    /// Fill without allocating, with the same lifetime as writeCellBorrowed.
+    pub fn fillBorrowed(self: *Surface, rect: Rect, cell: Cell) void {
+        const visible = self.clippedCellRect(rect) orelse return;
+        self.windowForRect(visible).fill(vaxis_convert.cellToVaxis(cell));
+    }
+
+    // Intersect in window-local coordinates. Check before creating a vaxis
+    // child: its signed 17-bit offset cannot represent every off-screen sum.
+    fn clippedCellRect(self: *const Surface, rect: Rect) ?Rect {
+        const win = self.vaxisWindowConst();
+        const cols = clipCellSpan(
+            rect.col,
+            rect.width,
+            win.width,
+            win.x_off,
+            win.parent_x_off,
+            win.screen.width,
+        ) orelse return null;
+        const rows = clipCellSpan(
+            rect.row,
+            rect.height,
+            win.height,
+            win.y_off,
+            win.parent_y_off,
+            win.screen.height,
+        ) orelse return null;
+        return .{ .col = cols.start, .row = rows.start, .width = cols.len, .height = rows.len };
+    }
+
+    const CellSpan = struct { start: u16, len: u16 };
+
+    fn clipCellSpan(
+        start: u16,
+        len: u16,
+        window_len: u16,
+        offset: i17,
+        parent_offset: i17,
+        screen_len: u16,
+    ) ?CellSpan {
+        const first = @max(@as(i32, start), -@as(i32, offset), -@as(i32, parent_offset));
+        const end = @min(@as(i32, start) + len, @as(i32, window_len), @as(i32, screen_len) - offset);
+        if (first >= end) return null;
+        return .{ .start = @intCast(first), .len = @intCast(end - first) };
     }
 
     /// Clear `rect` to the default terminal cell.
@@ -287,9 +351,19 @@ pub const Surface = struct {
         self.vaxisWindow().setCursorShape(vaxis_convert.cursorShapeToVaxis(shape));
     }
 
-    /// Fill the entire surface with `cell`.
-    pub fn fillAll(self: *Surface, cell: Cell) void {
-        self.vaxisWindow().fill(vaxis_convert.cellToVaxis(cell));
+    fn fullRect(self: *const Surface) Rect {
+        const extent = self.size();
+        return .{ .col = 0, .row = 0, .width = extent.width, .height = extent.height };
+    }
+
+    /// Fill the entire surface with the copy and error guarantees of fill.
+    pub fn fillAll(self: *Surface, cell: Cell) !void {
+        try self.fill(self.fullRect(), cell);
+    }
+
+    /// Fill the entire surface without allocating. See writeCellBorrowed.
+    pub fn fillAllBorrowed(self: *Surface, cell: Cell) void {
+        self.fillBorrowed(self.fullRect(), cell);
     }
 
     /// Clear the entire surface to the default terminal cell.
@@ -335,17 +409,16 @@ pub const Column = struct {
     /// If it exceeds the entire column width, it and later text are not drawn.
     ///
     /// This has the same lifetime requirement as `Surface.borrowTextAt`: the
-    /// text is not copied, and the caller must keep it alive until the current
-    /// frame finishes rendering. Use this for string literals and app-owned or
-    /// component-owned text. Use `copyText` or `print` for text created during
-    /// `view`.
+    /// caller must keep the bytes valid and unchanged until the current frame
+    /// finishes rendering. Use `text` for a temporary or reusable buffer and
+    /// `print` to format directly into frame memory.
     pub fn borrowText(self: *Column, str: []const u8, ts: TextStyle) void {
         const result: vaxis.Window.PrintResult = result: {
             const win = self.vaxisWindow();
             const text_style = vaxis_convert.textStyleToVaxis(ts);
             var row = self.row;
             var col: u16 = 0;
-            var iter = text.graphemeIterator(str);
+            var iter = text_mod.graphemeIterator(str);
             const overflow = while (iter.next()) |grapheme| {
                 if (col >= win.width) {
                     row += 1;
@@ -384,7 +457,7 @@ pub const Column = struct {
             // The backend also returns col=0 after LF. Only discount an unused
             // row reached by wrapping text, preserving explicit line movement.
             var ends_in_text = false;
-            var iter = text.graphemeIterator(str);
+            var iter = text_mod.graphemeIterator(str);
             while (iter.next()) |grapheme| {
                 const bytes = grapheme.bytes(str);
                 if (std.mem.eql(u8, bytes, "\n")) {
@@ -402,7 +475,7 @@ pub const Column = struct {
     ///
     /// This is the safe column API for dynamic slices whose original storage
     /// may not live until render completion.
-    pub fn copyText(self: *Column, str: []const u8, ts: TextStyle) !void {
+    pub fn text(self: *Column, str: []const u8, ts: TextStyle) !void {
         const copied = try self.arena.dupe(u8, str);
         self.borrowText(copied, ts);
     }
@@ -475,7 +548,7 @@ test "Column text APIs advance from the last wrapped text row" {
             var column = ts.surface.column(.{});
             switch (api) {
                 .borrow => column.borrowText(case[0], .{}),
-                .copy => try column.copyText(case[0], .{}),
+                .copy => try column.text(case[0], .{}),
                 .format => try column.print("{s}", .{case[0]}),
                 else => unreachable,
             }
@@ -524,7 +597,7 @@ test "Column height exhaustion does not draw outside the child" {
         var ts = try testSurface(6, 3);
         ts.bind();
         defer ts.deinit();
-        ts.surface.fillAll(.{ .char = .{ .grapheme = "#", .width = 1 } });
+        try ts.surface.fillAll(.{ .char = .{ .grapheme = "#", .width = 1 } });
         var child = ts.surface.child(.{ .col = 1, .row = 1, .width = 4, .height = 1 });
         var column = child.column(.{});
         column.borrowText(str, .{});
@@ -543,13 +616,13 @@ test "Column text APIs wrap wide graphemes within the child" {
         var ts = try testSurface(6, 5);
         ts.bind();
         defer ts.deinit();
-        ts.surface.fillAll(.{ .char = .{ .grapheme = "#", .width = 1 } });
+        try ts.surface.fillAll(.{ .char = .{ .grapheme = "#", .width = 1 } });
         var child = ts.surface.child(.{ .col = 1, .row = 1, .width = 4, .height = 3 });
         var column = child.column(.{});
         const str = "abcあe\u{301}!";
         switch (api) {
             .borrow => column.borrowText(str, .{}),
-            .copy => try column.copyText(str, .{}),
+            .copy => try column.text(str, .{}),
             .format => try column.print("{s}", .{str}),
             else => unreachable,
         }
@@ -575,7 +648,7 @@ test "Column stops wide text at insufficient width or height" {
         var ts = try testSurface(6, 4);
         ts.bind();
         defer ts.deinit();
-        ts.surface.fillAll(.{ .char = .{ .grapheme = "#", .width = 1 } });
+        try ts.surface.fillAll(.{ .char = .{ .grapheme = "#", .width = 1 } });
         var child = ts.surface.child(.{ .col = 1, .row = 1, .width = case[0], .height = case[1] });
         var column = child.column(.{});
         column.borrowText(case[2], .{ .bold = true });
@@ -617,7 +690,7 @@ test "Surface.writeCell writes through to the window" {
     ts.bind();
     defer ts.deinit();
 
-    ts.surface.writeCell(1, 0, .{
+    try ts.surface.writeCell(1, 0, .{
         .char = .{ .grapheme = "x", .width = 1 },
         .style = .{ .bold = true },
     });
@@ -641,7 +714,7 @@ test "Surface.writeCell and readCell roundtrip Chasen-owned cell fields" {
             .underline_color = .{ .index = 5 },
         },
     };
-    ts.surface.writeCell(1, 0, expected);
+    try ts.surface.writeCell(1, 0, expected);
 
     const actual = ts.surface.readCell(1, 0).?;
     try std.testing.expect(actual.eql(expected));
@@ -652,7 +725,7 @@ test "Surface.writeCell and readCell roundtrip wide text cell" {
     ts.bind();
     defer ts.deinit();
 
-    ts.surface.writeCell(1, 0, .{ .char = .{ .grapheme = "あ", .width = 2 } });
+    try ts.surface.writeCell(1, 0, .{ .char = .{ .grapheme = "あ", .width = 2 } });
 
     const actual = ts.surface.readCell(1, 0).?;
     try std.testing.expectEqualStrings("あ", actual.char.grapheme);
@@ -664,7 +737,7 @@ test "Surface.writeCell and readCell preserve unknown text width" {
     ts.bind();
     defer ts.deinit();
 
-    ts.surface.writeCell(1, 0, .{ .char = .{ .grapheme = "x", .width = 0 } });
+    try ts.surface.writeCell(1, 0, .{ .char = .{ .grapheme = "x", .width = 0 } });
 
     const actual = ts.surface.readCell(1, 0).?;
     try std.testing.expectEqualStrings("x", actual.char.grapheme);
@@ -676,7 +749,7 @@ test "Surface.readCell reads through from the window" {
     ts.bind();
     defer ts.deinit();
 
-    ts.surface.writeCell(2, 1, .{ .char = .{ .grapheme = "r", .width = 1 } });
+    try ts.surface.writeCell(2, 1, .{ .char = .{ .grapheme = "r", .width = 1 } });
 
     const cell = ts.surface.readCell(2, 1).?;
     try std.testing.expectEqualStrings("r", cell.char.grapheme);
@@ -704,8 +777,8 @@ test "Surface.displayWidth matches chasen text unicode width" {
     ts.bind();
     defer ts.deinit();
 
-    try std.testing.expectEqual(text.displayWidth("👩‍🚀"), ts.surface.displayWidth("👩‍🚀"));
-    try std.testing.expectEqual(text.displayWidth("🇯🇵"), ts.surface.displayWidth("🇯🇵"));
+    try std.testing.expectEqual(text_mod.displayWidth("👩‍🚀"), ts.surface.displayWidth("👩‍🚀"));
+    try std.testing.expectEqual(text_mod.displayWidth("🇯🇵"), ts.surface.displayWidth("🇯🇵"));
 }
 
 test "Surface.displayWidth saturates long text" {
@@ -765,11 +838,11 @@ test "Surface text APIs clip whole graphemes at the child right edge" {
         var ts = try testSurface(6, 3);
         ts.bind();
         defer ts.deinit();
-        ts.surface.fillAll(.{ .char = .{ .grapheme = "#", .width = 1 } });
+        try ts.surface.fillAll(.{ .char = .{ .grapheme = "#", .width = 1 } });
         var child = ts.surface.child(.{ .col = 1, .row = 1, .width = 4, .height = 1 });
         const result = switch (case.api) {
             .borrow => child.borrowTextAt(case.col, 0, case.str, .{ .bold = true }),
-            .copy => try child.copyTextAt(case.col, 0, case.str, .{ .bold = true }),
+            .copy => try child.textAt(case.col, 0, case.str, .{ .bold = true }),
             .format => try child.printAt(case.col, 0, .{ .bold = true }, "{s}", .{case.str}),
         };
         try std.testing.expectEqual(PrintResult{ .col = case.end, .row = 0, .overflow = case.overflow }, result);
@@ -797,13 +870,13 @@ test "Surface.copyText copies text into the frame allocator" {
     try std.testing.expectEqualStrings("abcd", copied);
 }
 
-test "Surface.copyTextAt copies and prints dynamic text" {
+test "Surface.textAt copies and prints dynamic text" {
     var ts = try testSurface(8, 2);
     ts.bind();
     defer ts.deinit();
 
     var buf: [4]u8 = .{ 't', 'e', 's', 't' };
-    const result = try ts.surface.copyTextAt(1, 0, buf[0..], .{ .bold = true });
+    const result = try ts.surface.textAt(1, 0, buf[0..], .{ .bold = true });
     buf[0] = 'x';
 
     try std.testing.expectEqual(@as(u16, 5), result.col);
@@ -838,7 +911,7 @@ test "Surface.fill and clear affect a rect" {
     ts.bind();
     defer ts.deinit();
 
-    ts.surface.fill(.{ .col = 1, .row = 1, .width = 2, .height = 2 }, .{
+    try ts.surface.fill(.{ .col = 1, .row = 1, .width = 2, .height = 2 }, .{
         .char = .{ .grapheme = "#", .width = 1 },
         .style = .{ .dim = true },
     });
@@ -871,9 +944,9 @@ test "Surface.child returns a clipped child surface" {
     try std.testing.expectEqual(@as(u16, 1), child_size.height);
     try std.testing.expectEqual(ts.surface.frameAllocator().ptr, child.frameAllocator().ptr);
 
-    child.writeCell(0, 0, .{ .char = .{ .grapheme = "a", .width = 1 } });
-    child.writeCell(1, 0, .{ .char = .{ .grapheme = "b", .width = 1 } });
-    child.writeCell(2, 0, .{ .char = .{ .grapheme = "x", .width = 1 } });
+    try child.writeCell(0, 0, .{ .char = .{ .grapheme = "a", .width = 1 } });
+    try child.writeCell(1, 0, .{ .char = .{ .grapheme = "b", .width = 1 } });
+    try child.writeCell(2, 0, .{ .char = .{ .grapheme = "x", .width = 1 } });
 
     const outside = ts.surface.readCell(0, 1).?;
     const a = ts.surface.readCell(1, 1).?;
@@ -923,7 +996,7 @@ test "Surface.child clamps rect to parent bounds" {
     try std.testing.expectEqual(@as(u16, 1), child_size.width);
     try std.testing.expectEqual(@as(u16, 1), child_size.height);
 
-    child.fillAll(.{ .char = .{ .grapheme = "x", .width = 1 } });
+    try child.fillAll(.{ .char = .{ .grapheme = "x", .width = 1 } });
 
     const outside = ts.surface.readCell(2, 2).?;
     const inside = ts.surface.readCell(3, 2).?;
@@ -937,10 +1010,10 @@ test "Surface.scroll affects only the requested rect" {
     ts.bind();
     defer ts.deinit();
 
-    ts.surface.writeCell(1, 1, .{ .char = .{ .grapheme = "a", .width = 1 } });
-    ts.surface.writeCell(1, 2, .{ .char = .{ .grapheme = "b", .width = 1 } });
-    ts.surface.writeCell(1, 3, .{ .char = .{ .grapheme = "c", .width = 1 } });
-    ts.surface.writeCell(0, 2, .{ .char = .{ .grapheme = "x", .width = 1 } });
+    try ts.surface.writeCell(1, 1, .{ .char = .{ .grapheme = "a", .width = 1 } });
+    try ts.surface.writeCell(1, 2, .{ .char = .{ .grapheme = "b", .width = 1 } });
+    try ts.surface.writeCell(1, 3, .{ .char = .{ .grapheme = "c", .width = 1 } });
+    try ts.surface.writeCell(0, 2, .{ .char = .{ .grapheme = "x", .width = 1 } });
 
     ts.surface.scroll(.{ .col = 1, .row = 1, .width = 2, .height = 3 }, 1);
 
@@ -977,9 +1050,9 @@ test "Surface.scroll clears rect when rows reaches height" {
     ts.bind();
     defer ts.deinit();
 
-    ts.surface.writeCell(1, 1, .{ .char = .{ .grapheme = "a", .width = 1 } });
-    ts.surface.writeCell(1, 2, .{ .char = .{ .grapheme = "b", .width = 1 } });
-    ts.surface.writeCell(0, 2, .{ .char = .{ .grapheme = "x", .width = 1 } });
+    try ts.surface.writeCell(1, 1, .{ .char = .{ .grapheme = "a", .width = 1 } });
+    try ts.surface.writeCell(1, 2, .{ .char = .{ .grapheme = "b", .width = 1 } });
+    try ts.surface.writeCell(0, 2, .{ .char = .{ .grapheme = "x", .width = 1 } });
 
     ts.surface.scroll(.{ .col = 1, .row = 1, .width = 2, .height = 2 }, 2);
 
@@ -1017,7 +1090,7 @@ test "Surface.fillAll and clearAll affect the whole surface" {
     ts.bind();
     defer ts.deinit();
 
-    ts.surface.fillAll(.{
+    try ts.surface.fillAll(.{
         .char = .{ .grapheme = "#", .width = 1 },
         .style = .{ .dim = true },
     });

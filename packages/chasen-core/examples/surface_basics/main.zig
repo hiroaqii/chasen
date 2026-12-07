@@ -36,8 +36,9 @@ const SurfaceBasics = struct {
         _ = sfc.borrowTextAt(0, 0, "Surface Basics", .{ .bold = true });
         _ = sfc.borrowTextAt(0, 1, "q: quit", .{ .fg = .gray });
 
-        // Static strings and app/component-owned buffers are valid borrowed
-        // text for borrowTextAt because they outlive the current render frame.
+        // A string literal stays valid and unchanged through terminal rendering.
+        // Model buffers must also keep their bytes unchanged after view returns,
+        // until rendering finishes. Use textAt to reuse a buffer sooner.
         _ = sfc.borrowTextAt(0, 3, "borrowTextAt: borrowed static text", .{});
 
         // Formatted text created during view should use printAt. It stores the
@@ -51,13 +52,13 @@ const SurfaceBasics = struct {
         const copied_title = try sfc.copyText(temp_title);
         drawBorrowedLabel(sfc, 0, 5, copied_title);
 
-        // Do not pass a stack-backed bufPrint slice directly to borrowTextAt:
-        //
-        //   const text = try std.fmt.bufPrint(&tmp, "bad: {d}", .{42});
-        //   _ = sfc.borrowTextAt(0, 6, text, .{}); // invalid lifetime
+        // The title is frame-owned, so we can now reuse tmp. textAt also
+        // copies its input before returning.
+        const next_label = try std.fmt.bufPrint(&tmp, "textAt: {s}", .{"reused stack buffer"});
+        _ = try sfc.textAt(0, 6, next_label, .{});
 
         const panel = chasen.Rect{ .col = 0, .row = 8, .width = 30, .height = 6 };
-        sfc.fill(panel, .{ .char = .{ .grapheme = ".", .width = 1 }, .style = .{ .dim = true } });
+        sfc.fillBorrowed(panel, .{ .char = .{ .grapheme = ".", .width = 1 }, .style = .{ .dim = true } });
 
         var child = sfc.child(.{
             .col = panel.col + 2,
