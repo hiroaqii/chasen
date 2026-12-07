@@ -154,11 +154,9 @@ pub const Surface = struct {
     /// copied, so keep `str` valid and unchanged until the current frame
     /// finishes rendering. On TestSurface keep it through its last read.
     ///
-    /// Good inputs are string literals, model/state-owned text, and
-    /// component-owned buffers that outlive the frame. Do not pass stack
-    /// buffers, `std.fmt.bufPrint` results, or allocations that may be freed
-    /// before render completion. For text created during `view`, prefer
-    /// `textAt` or `printAt`.
+    /// Use string literals or model and component buffers that stay unchanged
+    /// through rendering. For a temporary or reusable buffer, use `textAt`.
+    /// Use `printAt` to format directly into frame memory.
     pub fn borrowTextAt(self: *Surface, col: u16, row: u16, str: []const u8, ts: TextStyle) PrintResult {
         const win = self.vaxisWindow();
         var prefix = str;
@@ -248,8 +246,22 @@ pub const Surface = struct {
     // child: its signed 17-bit offset cannot represent every off-screen sum.
     fn clippedCellRect(self: *const Surface, rect: Rect) ?Rect {
         const win = self.vaxisWindowConst();
-        const cols = clipCellSpan(rect.col, rect.width, win.width, win.x_off, win.parent_x_off, win.screen.width) orelse return null;
-        const rows = clipCellSpan(rect.row, rect.height, win.height, win.y_off, win.parent_y_off, win.screen.height) orelse return null;
+        const cols = clipCellSpan(
+            rect.col,
+            rect.width,
+            win.width,
+            win.x_off,
+            win.parent_x_off,
+            win.screen.width,
+        ) orelse return null;
+        const rows = clipCellSpan(
+            rect.row,
+            rect.height,
+            win.height,
+            win.y_off,
+            win.parent_y_off,
+            win.screen.height,
+        ) orelse return null;
         return .{ .col = cols.start, .row = rows.start, .width = cols.len, .height = rows.len };
     }
 
@@ -397,10 +409,9 @@ pub const Column = struct {
     /// If it exceeds the entire column width, it and later text are not drawn.
     ///
     /// This has the same lifetime requirement as `Surface.borrowTextAt`: the
-    /// text is not copied, and the caller must keep it alive until the current
-    /// frame finishes rendering. Use this for string literals and app-owned or
-    /// component-owned text. Use `text` or `print` for text created during
-    /// `view`.
+    /// caller must keep the bytes valid and unchanged until the current frame
+    /// finishes rendering. Use `text` for a temporary or reusable buffer and
+    /// `print` to format directly into frame memory.
     pub fn borrowText(self: *Column, str: []const u8, ts: TextStyle) void {
         const result: vaxis.Window.PrintResult = result: {
             const win = self.vaxisWindow();

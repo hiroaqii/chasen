@@ -36,8 +36,9 @@ const SurfaceBasics = struct {
         _ = sfc.borrowTextAt(0, 0, "Surface Basics", .{ .bold = true });
         _ = sfc.borrowTextAt(0, 1, "q: quit", .{ .fg = .gray });
 
-        // Static strings and app/component-owned buffers are valid borrowed
-        // text for borrowTextAt because they outlive the current render frame.
+        // A string literal stays valid and unchanged through terminal rendering.
+        // Model buffers must also keep their bytes unchanged after view returns,
+        // until rendering finishes. Use textAt to reuse a buffer sooner.
         _ = sfc.borrowTextAt(0, 3, "borrowTextAt: borrowed static text", .{});
 
         // Formatted text created during view should use printAt. It stores the

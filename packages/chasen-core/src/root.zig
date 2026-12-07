@@ -143,6 +143,51 @@ fn validateApp(comptime App: type) void {
     runtime.validateUndeliveredPolicy(App.Msg);
 }
 
+test "runWith propagates a cell copy allocation failure before rendering the frame" {
+    const Trace = std.enums.EnumSet(TraceEvent);
+    const App = struct {
+        pub const Msg = enum {
+            stop,
+            pub const undelivered_policy = .plain;
+        };
+        pub fn init(_: *@This(), app_ctx: *Ctx(Msg)) !void {
+            // Bound the test if an implementation swallows the initial view error.
+            app_ctx.frame().request();
+        }
+        pub fn handleEvent(_: *const @This(), ev: Event) ?Msg {
+            return if (ev == .frame) .stop else null;
+        }
+        pub fn update(_: *@This(), _: Msg, app_ctx: *Ctx(Msg)) !void {
+            app_ctx.quit();
+        }
+        pub fn view(_: *const @This(), sfc: *Surface) !void {
+            sfc.writeCellBorrowed(0, 0, .{ .char = .{ .grapheme = "a" } });
+            sfc.arena = std.testing.failing_allocator;
+            try sfc.writeCell(1, 0, .{ .char = .{ .grapheme = "b" } });
+        }
+        fn record(context: ?*anyopaque, event: TraceEvent) void {
+            const seen: *Trace = @ptrCast(@alignCast(context.?));
+            seen.insert(event);
+        }
+    };
+
+    var seen: Trace = .empty;
+    var env: std.process.Environ.Map = .init(std.testing.allocator);
+    defer env.deinit();
+    try std.testing.expectError(error.OutOfMemory, runWith(.{
+        .runtime = .{
+            .allocator = std.testing.allocator,
+            .io = std.testing.io,
+            .trace_fn = App.record,
+            .trace_context = &seen,
+        },
+        .terminal = .{ .env_map = &env },
+    }, App{}));
+    try std.testing.expect(seen.contains(.view_start));
+    try std.testing.expect(!seen.contains(.view_end));
+    try std.testing.expect(!seen.contains(.render_start));
+}
+
 test "validateApp accepts apps without handleEvent" {
     const App = struct {
         pub const Msg = enum {
