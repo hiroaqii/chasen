@@ -144,7 +144,7 @@ fn validateApp(comptime App: type) void {
 }
 
 test "runWith propagates a cell copy allocation failure before rendering the frame" {
-    const Trace = std.enums.EnumSet(TraceEvent);
+    const Trace = std.enums.EnumMultiset(TraceEvent);
     const App = struct {
         pub const Msg = enum {
             stop,
@@ -167,7 +167,7 @@ test "runWith propagates a cell copy allocation failure before rendering the fra
         }
         fn record(context: ?*anyopaque, event: TraceEvent) void {
             const seen: *Trace = @ptrCast(@alignCast(context.?));
-            seen.insert(event);
+            seen.addAssertSafe(event, 1);
         }
     };
 
@@ -183,7 +183,7 @@ test "runWith propagates a cell copy allocation failure before rendering the fra
         },
         .terminal = .{ .env_map = &env },
     }, App{}));
-    try std.testing.expect(seen.contains(.view_start));
+    try std.testing.expectEqual(1, seen.getCount(.view_start));
     try std.testing.expect(!seen.contains(.view_end));
     try std.testing.expect(!seen.contains(.render_start));
 }
