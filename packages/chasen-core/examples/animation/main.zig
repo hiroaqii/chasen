@@ -86,7 +86,7 @@ const Animation = struct {
         const track_row: u16 = 3;
         var col: u16 = 0;
         while (col < size.width) : (col += 1) {
-            sfc.writeCell(col, track_row, .{
+            sfc.writeCellBorrowed(col, track_row, .{
                 .char = .{ .grapheme = "-", .width = 1 },
                 .style = .{ .dim = true },
             });
@@ -94,7 +94,7 @@ const Animation = struct {
 
         const span: u64 = @intCast(size.width);
         const marker_col: u16 = @intCast(self.frame_index % span);
-        sfc.writeCell(marker_col, track_row, .{
+        sfc.writeCellBorrowed(marker_col, track_row, .{
             .char = .{ .grapheme = "o", .width = 1 },
             .style = .{ .bold = true, .fg = .{ .index = 2 } },
         });

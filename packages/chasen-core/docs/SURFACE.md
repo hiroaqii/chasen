@@ -52,9 +52,9 @@ This gives applications direct access to:
 
 `chasen.Cell` is a Chasen-owned text/style cell. It does not expose the
 underlying terminal backend cell type. `Surface.readCell` is useful for tests
-and same-frame read-modify-write effects, but the returned `char.grapheme` is
-borrowed from the screen buffer. Copy it before storing it in model or
-component state.
+and same-frame read-modify-write effects. Its `char.grapheme` slice borrows the
+bytes referenced by the screen buffer. Copy them into app-owned memory to keep
+them in model or component state across frames.
 
 `CellChar.width = 0` means "unknown or backend-measured width". It is not a
 trailing/continuation marker for wide text. If an app needs wide-text traversal,
@@ -62,61 +62,79 @@ it should derive that policy from its own text model, not from width-zero cells.
 
 ## Text Lifetimes
 
-Chasen has both borrowed and frame-owned text drawing APIs.
+Use `Surface.textAt` and `Column.text` for text assembled in a temporary
+buffer. They copy the input into the frame arena before drawing. Once the call
+succeeds, you can overwrite or free your buffer. Use `printAt` or `Column.print`
+to format directly into that arena.
 
-Use `borrowTextAt` only when the text outlives the current render. Good inputs
-are string literals, app state owned by the model, and other buffers that remain
-valid until rendering finishes:
+```zig
+_ = try surface.textAt(0, 0, dynamic_label, .{});
+_ = try surface.printAt(0, 1, .{}, "count: {d}", .{count});
+```
+
+Use `borrowTextAt` or `Column.borrowText` when the bytes stay valid and
+unchanged through the end of the terminal render, which runs **after**
+`App.view` returns. String literals and stable frame-owned text satisfy this
+contract. A stack buffer local to `view` expires too soon. With a headless
+`TestSurface`, keep borrowed text valid until the last read from any cell or
+retained slice that references it.
 
 ```zig
 _ = surface.borrowTextAt(0, 0, "static label", .{});
 ```
 
-> [!WARNING]
-> Do not pass stack buffers or `std.fmt.bufPrint` results to `borrowTextAt`.
-> `borrowTextAt` does not copy the bytes, so this can render corrupted text:
->
-> ```text
-> var buf: [64]u8 = undefined;
-> const label = try std.fmt.bufPrint(&buf, "count: {d}", .{count});
-> _ = surface.borrowTextAt(0, 0, label, .{}); // wrong: label points to stack memory
-> ```
+If temporary input must pass through a drawing callback that returns `void`,
+use `try surface.copyText(input)` in the caller that can propagate allocation
+errors. Pass the returned slice to the callback, which can draw it with
+`borrowTextAt` for that frame. Bytes already allocated with
+`surface.frameAllocator()` can be borrowed directly under the same lifetime
+contract. The frame arena resets before each render and retains capacity.
 
-Use `printAt` for formatted text created during `view`. It formats into
-Chasen's frame arena, so the text remains valid until the current render
-finishes:
-
-```zig
-_ = try surface.printAt(0, 0, .{}, "count: {d}", .{count});
-```
-
-Use `copyTextAt` when the text slice is dynamic and should be copied into the
-current frame before drawing:
-
-```zig
-_ = try surface.copyTextAt(0, 0, dynamic_label, .{});
-```
-
-As a rule of thumb: literals and model-owned strings can use `borrowTextAt`;
-anything formatted or assembled inside `view` should use `printAt` or
-`copyTextAt`.
-
-Frame-owned text is allocated from a frame arena. The arena is reset before each
-render and retains capacity so repeated redraws do not churn the allocator.
-
-`borrowTextAt`, `copyTextAt`, and `printAt` draw without wrapping. They stop
+`textAt`, `borrowTextAt`, and `printAt` draw without wrapping. They stop
 before the first grapheme that does not fit in the remaining cells, leaving
 that grapheme and all later text undrawn. Width follows the terminal's active
 width method, not UTF-8 byte length; combining sequences remain whole.
 `PrintResult.col` and `row` describe the processed prefix. Right-edge clipping
 or an LF newline sets `overflow`; text ending exactly at the edge does not.
 
+## Writing and Filling Cells
+
+`writeCell`, `fill`, and `fillAll` copy the bytes in `cell.char.grapheme`
+into the frame arena. A fill takes at most one copy for the entire region.
+If the operation runs out of memory, it returns the error and leaves every
+target cell as it was. If clipping leaves no cells to write, it succeeds
+without allocating. An empty grapheme at a valid position still writes the
+cell's width and style.
+
+```zig
+try surface.writeCell(col, row, cell);
+surface.fillBorrowed(rect, .{ .style = background_style }); // Default grapheme is a static space.
+```
+
+`writeCellBorrowed`, `fillBorrowed`, and `fillAllBorrowed` share the
+lifetime contract of `borrowTextAt`, allocate nothing during the call, and
+return `void`. For a same-frame style change, the grapheme returned by
+`readCell` can be written back under its original lifetime contract:
+
+```zig
+if (surface.readCell(col, row)) |original| {
+    var selected = original;
+    selected.style.bold = true;
+    surface.writeCellBorrowed(col, row, selected);
+}
+```
+
+When migrating, rename `Surface.copyTextAt` to `Surface.textAt` and
+`Column.copyText` to `Column.text`. Both retain their existing copy and
+error behavior. Add `try` to cell writes and fills that need a frame-owned
+copy, or use the corresponding borrowed method for stable input.
+
 ## Column Layout
 
 `surface.column(.{ .gap = 1 })` places text elements from top to bottom.
-`Column.borrowText`, `copyText`, and `print` wrap at grapheme boundaries and
-share the same row advancement. The borrowed and frame-owned lifetimes above
-also apply to these methods.
+`Column.text`, `Column.borrowText`, and `Column.print` wrap at grapheme
+boundaries and share the same row advancement. The borrowed and frame-owned
+lifetimes above also apply to these methods.
 
 A grapheme that does not fit in the remaining cells moves to the next row
 before drawing. For example, width 4 and `"abcあ"` place `あ` at column 0 of

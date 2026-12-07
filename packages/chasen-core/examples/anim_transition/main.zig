@@ -105,7 +105,7 @@ fn drawProgressBar(sfc: *chasen.Surface, col: u16, row: u16, width: u16, progres
     var i: u16 = 0;
     while (i < bar_width) : (i += 1) {
         const is_filled = i < filled;
-        sfc.writeCell(col + i, row + 1, .{
+        sfc.writeCellBorrowed(col + i, row + 1, .{
             .char = .{ .grapheme = if (is_filled) "#" else "-", .width = 1 },
             .style = if (is_filled) .{ .fg = .{ .index = 2 }, .bold = true } else .{ .dim = true },
         });

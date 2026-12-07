@@ -51,13 +51,13 @@ const SurfaceBasics = struct {
         const copied_title = try sfc.copyText(temp_title);
         drawBorrowedLabel(sfc, 0, 5, copied_title);
 
-        // Do not pass a stack-backed bufPrint slice directly to borrowTextAt:
-        //
-        //   const text = try std.fmt.bufPrint(&tmp, "bad: {d}", .{42});
-        //   _ = sfc.borrowTextAt(0, 6, text, .{}); // invalid lifetime
+        // The title is frame-owned, so we can now reuse tmp. textAt also
+        // copies its input before returning.
+        const next_label = try std.fmt.bufPrint(&tmp, "textAt: {s}", .{"reused stack buffer"});
+        _ = try sfc.textAt(0, 6, next_label, .{});
 
         const panel = chasen.Rect{ .col = 0, .row = 8, .width = 30, .height = 6 };
-        sfc.fill(panel, .{ .char = .{ .grapheme = ".", .width = 1 }, .style = .{ .dim = true } });
+        sfc.fillBorrowed(panel, .{ .char = .{ .grapheme = ".", .width = 1 }, .style = .{ .dim = true } });
 
         var child = sfc.child(.{
             .col = panel.col + 2,

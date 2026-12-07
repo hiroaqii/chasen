@@ -532,6 +532,128 @@ test "TestSurface snapshot captures child clipping" {
     try ts.expectSnapshot(" abc \n     ");
 }
 
+test "cell draws copy a reused input and share one copy per fill" {
+    var ts: TestSurface = undefined;
+    try ts.init(2, 2);
+    defer ts.deinit();
+    var counter: std.testing.FailingAllocator = .init(ts.arena.allocator(), .{});
+    ts.surface.arena = counter.allocator();
+
+    var glyph = [_]u8{'a'};
+    const cell: surface_mod.Cell = .{ .char = .{ .grapheme = &glyph, .width = 0 }, .style = .{ .bold = true } };
+    try ts.surface.fillAll(cell);
+    glyph[0] = 'b';
+    try ts.surface.fill(.{ .col = 0, .row = 0, .width = 2, .height = 1 }, cell);
+    glyph[0] = 'c';
+    try ts.surface.writeCell(0, 0, cell);
+    glyph[0] = 'd';
+
+    try ts.expectSnapshot("cb\naa");
+    try std.testing.expectEqual(3, counter.allocations);
+    try std.testing.expectEqual(3, counter.allocated_bytes);
+    for (0..2) |row| {
+        for (0..2) |col| {
+            const result = ts.surface.readCell(@intCast(col), @intCast(row)).?;
+            try std.testing.expectEqual(cell.char.width, result.char.width);
+            try std.testing.expect(cell.style.eql(result.style));
+        }
+    }
+}
+
+test "borrowed cell draws allocate nothing and failed copies preserve every cell" {
+    var ts: TestSurface = undefined;
+    try ts.init(2, 2);
+    defer ts.deinit();
+    var failing: std.testing.FailingAllocator = .init(ts.arena.allocator(), .{ .fail_index = 0 });
+    ts.surface.arena = failing.allocator();
+
+    const background: surface_mod.Cell = .{ .style = .{ .bg = .gray } };
+    const empty: surface_mod.Cell = .{ .char = .{ .grapheme = "", .width = 0 }, .style = .{ .reverse = true } };
+    const key: surface_mod.Cell = .{ .char = .{ .grapheme = "x" }, .style = .{ .bold = true } };
+    const right: surface_mod.Rect = .{ .col = 1, .row = 0, .width = 1, .height = 2 };
+    ts.surface.fillAllBorrowed(background);
+    ts.surface.fillBorrowed(right, empty);
+    ts.surface.writeCellBorrowed(1, 1, key);
+    try ts.surface.writeCell(0, 1, empty);
+    try std.testing.expect(!failing.has_induced_failure);
+    try std.testing.expectEqual(0, failing.allocations);
+
+    try std.testing.expectError(error.OutOfMemory, ts.surface.fillAll(key));
+    try std.testing.expectError(error.OutOfMemory, ts.surface.fill(right, key));
+    try std.testing.expectError(error.OutOfMemory, ts.surface.writeCell(0, 0, key));
+    try std.testing.expect(background.eql(ts.surface.readCell(0, 0).?));
+    try std.testing.expect(empty.eql(ts.surface.readCell(1, 0).?));
+    try std.testing.expect(empty.eql(ts.surface.readCell(0, 1).?));
+    try std.testing.expect(key.eql(ts.surface.readCell(1, 1).?));
+}
+
+test "cell draws outside the child or current screen are allocation-free no-ops" {
+    var ts: TestSurface = undefined;
+    try ts.init(2, 2);
+    defer ts.deinit();
+    var failing: std.testing.FailingAllocator = .init(ts.arena.allocator(), .{ .fail_index = 0 });
+    ts.surface.arena = failing.allocator();
+    const cell: surface_mod.Cell = .{ .char = .{ .grapheme = "x" } };
+    var child = ts.surface.child(.{ .col = 1, .row = 1, .width = 1, .height = 1 });
+    const last = std.math.maxInt(u16);
+    for ([_]surface_mod.Rect{
+        .{ .col = last, .row = 0, .width = 1, .height = 1 },
+        .{ .col = 0, .row = last, .width = 1, .height = 1 },
+        .{ .col = 0, .row = 0, .width = 0, .height = 1 },
+        .{ .col = 0, .row = 0, .width = 1, .height = 0 },
+    }) |rect| {
+        try child.fill(rect, cell);
+        child.fillBorrowed(rect, cell);
+    }
+    try child.writeCell(1, 0, cell);
+    child.writeCellBorrowed(0, 1, cell);
+    try ts.expectSnapshot("  \n  ");
+
+    // The window's old (1, 1) origin is now entirely past the physical screen.
+    var smaller: TestSurface = undefined;
+    try smaller.init(1, 1);
+    defer smaller.deinit();
+    child.bindVaxisScreenForTesting(&smaller.screen);
+    const inside_child: surface_mod.Rect = .{ .col = 0, .row = 0, .width = 1, .height = 1 };
+    try child.writeCell(0, 0, cell);
+    try child.fill(inside_child, cell);
+    try child.fillAll(cell);
+    child.writeCellBorrowed(0, 0, cell);
+    child.fillBorrowed(inside_child, cell);
+    child.fillAllBorrowed(cell);
+    try smaller.expectCellText(0, 0, " ");
+    try std.testing.expect(!failing.has_induced_failure);
+    try std.testing.expectEqual(0, failing.allocations);
+
+    // textAt keeps its existing copy-before-clipping contract.
+    try std.testing.expectError(error.OutOfMemory, child.textAt(1, 1, "x", .{}));
+}
+
+test "cell draws with oversized rectangles touch only the visible part of a child" {
+    var ts: TestSurface = undefined;
+    try ts.init(6, 5);
+    defer ts.deinit();
+    var child = ts.surface.child(.{ .col = 1, .row = 1, .width = 3, .height = 4 });
+
+    // The child ends first on the right; the rebound screen ends first at the bottom.
+    var smaller: TestSurface = undefined;
+    try smaller.init(5, 3);
+    defer smaller.deinit();
+    smaller.surface.fillAllBorrowed(.{ .char = .{ .grapheme = "." } });
+    child.bindVaxisScreenForTesting(&smaller.screen);
+
+    const rect: surface_mod.Rect = .{
+        .col = 1,
+        .row = 1,
+        .width = std.math.maxInt(u16),
+        .height = std.math.maxInt(u16),
+    };
+    try child.fill(rect, .{ .char = .{ .grapheme = "c" } });
+    try smaller.expectSnapshot(".....\n.....\n..cc.");
+    child.fillBorrowed(rect, .{ .char = .{ .grapheme = "b" } });
+    try smaller.expectSnapshot(".....\n.....\n..bb.");
+}
+
 test "task reset and explicit discard share ownership and preserve identity" {
     const Capture = struct {
         cleanups: *usize,
