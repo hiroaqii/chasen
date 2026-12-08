@@ -27,8 +27,9 @@ CASES = {
     _ = pkg.anim.FrameCounter;
     _ = pkg.graphics.image.Dimensions;
     _ = pkg.graphics_chasen.pngPathLoader;
-    if (pkg.Surface != pkg.core.Surface or pkg.Position != pkg.core.Position)
-        @compileError("mismatched core types");""",
+    if (pkg.Surface != pkg.core.Surface or pkg.Position != pkg.core.Position) {
+        @compileError("mismatched core types");
+    }""",
     ),
 }
 
@@ -189,7 +190,10 @@ def main():
     const core = @import("chasen_core");
     const graphics = @import("chasen_graphics");
     if (pkg.Surface != core.Surface or pkg.Position != core.Position or pkg.ui.Label != ui.Label or
-        pkg.graphics.pixel.Pixel != graphics.pixel.Pixel) @compileError("split module identity");
+        pkg.graphics.pixel.Pixel != graphics.pixel.Pixel)
+    {
+        @compileError("split module identity");
+    }
     var screen: pkg.testing.TestSurface = undefined;
     try screen.initWithAllocator(8, 1, @import("std").heap.page_allocator);
     defer screen.deinit();
