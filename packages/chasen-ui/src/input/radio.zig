@@ -108,13 +108,17 @@ pub const Radio = struct {
 
         const marker = opts.marker.glyph(self.selected_value);
         const marker_style = if (self.selected_value) opts.selected_style else opts.style;
-        _ = surface.borrowTextAt(0, 0, marker, marker_style);
+        _ = surface.borrowTextAt(.{ .col = 0, .row = 0 }, marker, marker_style);
         if (self.label.len > 0) {
-            _ = surface.borrowTextAt(surface.displayWidth(marker) + 1, 0, self.label, opts.label_style);
+            _ = surface.borrowTextAt(
+                .{ .col = surface.displayWidth(marker) + 1, .row = 0 },
+                self.label,
+                opts.label_style,
+            );
         }
 
         if (opts.show_cursor) {
-            surface.showCursor(0, 0);
+            surface.showCursor(.{ .col = 0, .row = 0 });
         }
     }
 };
@@ -207,15 +211,20 @@ test "Radio marker choices preserve caller styles and label alignment in either 
                 .label_style = .{ .fg = .{ .index = 11 } },
                 .show_cursor = false,
             });
-            try ts.expectCellText(0, 0, if (is_selected) case.selected else case.unselected);
-            try ts.expectCellText(1, 0, " ");
-            try ts.expectCellText(2, 0, "S");
-            try ts.expectCellText(6, 0, "l");
-            const marker_cell = ts.surface.readCell(0, 0).?;
+            try ts.expectCellText(
+                .{ .col = 0, .row = 0 },
+                if (is_selected) case.selected else case.unselected,
+            );
+            try ts.expectCellText(.{ .col = 1, .row = 0 }, " ");
+            try ts.expectCellText(.{ .col = 2, .row = 0 }, "S");
+            try ts.expectCellText(.{ .col = 6, .row = 0 }, "l");
+            const marker_cell = ts.surface.readCell(.{ .col = 0, .row = 0 }).?;
             const expected_color: chasen.Color = if (is_selected) .{ .index = 14 } else .gray;
             try std.testing.expect(marker_cell.style.fg.eql(expected_color));
             try std.testing.expectEqual(is_selected, marker_cell.style.bold);
-            try std.testing.expect(ts.surface.readCell(2, 0).?.style.fg.eql(.{ .index = 11 }));
+            try std.testing.expect(
+                ts.surface.readCell(.{ .col = 2, .row = 0 }).?.style.fg.eql(.{ .index = 11 }),
+            );
             try std.testing.expect(!ts.screen.cursor_vis);
         }
     }
@@ -237,17 +246,17 @@ test "Radio rendering clips narrow child surfaces and leaves empty regions inert
         const radio = Radio.init(.{ .selected = true, .label = "Small" });
         radio.view(&area, .{ .marker = .diamond });
 
-        try ts.expectCellText(0, 1, " ");
-        try ts.expectCellText(4, 1, " ");
-        try ts.expectCellText(1, 0, " ");
-        try ts.expectCellText(1, 2, " ");
+        try ts.expectCellText(.{ .col = 0, .row = 1 }, " ");
+        try ts.expectCellText(.{ .col = 4, .row = 1 }, " ");
+        try ts.expectCellText(.{ .col = 1, .row = 0 }, " ");
+        try ts.expectCellText(.{ .col = 1, .row = 2 }, " ");
         if (region.width == 0 or region.height == 0) {
-            try ts.expectCellText(1, 1, " ");
+            try ts.expectCellText(.{ .col = 1, .row = 1 }, " ");
             try std.testing.expect(!ts.screen.cursor_vis);
         } else {
-            try ts.expectCellText(1, 1, "◆");
-            try ts.expectCellText(2, 1, " ");
-            try ts.expectCellText(3, 1, if (region.width == 3) "S" else " ");
+            try ts.expectCellText(.{ .col = 1, .row = 1 }, "◆");
+            try ts.expectCellText(.{ .col = 2, .row = 1 }, " ");
+            try ts.expectCellText(.{ .col = 3, .row = 1 }, if (region.width == 3) "S" else " ");
             try std.testing.expect(ts.screen.cursor_vis);
             try std.testing.expectEqual(@as(u16, 1), ts.screen.cursor.col);
             try std.testing.expectEqual(@as(u16, 1), ts.screen.cursor.row);

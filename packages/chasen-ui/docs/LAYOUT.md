@@ -94,10 +94,10 @@ var content_surface = surface.child(content);
 var footer_surface = surface.child(footer.taken);
 
 // Drawing at 0,0 is now local to each child surface.
-_ = header_surface.borrowTextAt(0, 0, "Header", .{ .bold = true });
-_ = sidebar_surface.borrowTextAt(0, 0, "Navigation", .{});
-_ = content_surface.borrowTextAt(0, 0, "Main content", .{});
-_ = footer_surface.borrowTextAt(0, 0, "Esc: quit", .{ .fg = .gray });
+_ = header_surface.borrowTextAt(.{ .col = 0, .row = 0 }, "Header", .{ .bold = true });
+_ = sidebar_surface.borrowTextAt(.{ .col = 0, .row = 0 }, "Navigation", .{});
+_ = content_surface.borrowTextAt(.{ .col = 0, .row = 0 }, "Main content", .{});
+_ = footer_surface.borrowTextAt(.{ .col = 0, .row = 0 }, "Esc: quit", .{ .fg = .gray });
 ```
 
 Common layout helpers include:

@@ -136,9 +136,9 @@ pub const MultiSelectList = struct {
             const selected = self.isSelected(global_index);
             const marker = if (selected) opts.selected_marker else opts.marker;
 
-            _ = surface.borrowTextAt(0, row, marker, opts.marker_style);
+            _ = surface.borrowTextAt(.{ .col = 0, .row = row }, marker, opts.marker_style);
             if (width > 4) {
-                _ = surface.borrowTextAt(4, row, item, nav_util.fourStateStyle(.{
+                _ = surface.borrowTextAt(.{ .col = 4, .row = row }, item, nav_util.fourStateStyle(.{
                     .normal = opts.item_style,
                     .focused = opts.focused_style,
                     .selected = opts.selected_style,
@@ -149,7 +149,7 @@ pub const MultiSelectList = struct {
 
         if (opts.show_cursor and self.focusedIndex() >= range.start and self.focusedIndex() < range.end) {
             const cursor_row: u16 = @intCast(self.focusedIndex() - range.start);
-            surface.showCursor(@min(@as(u16, 4), width - 1), cursor_row);
+            surface.showCursor(.{ .col = @min(@as(u16, 4), width - 1), .row = cursor_row });
         }
     }
 
@@ -262,11 +262,11 @@ test "MultiSelectList view keeps focused item visible after first page" {
 
     list.view(&ts.surface, .{});
 
-    try ts.expectCellText(4, 0, "T");
-    try ts.expectCellText(4, 1, "T");
-    try ts.expectCellText(0, 2, "[");
-    try ts.expectCellText(1, 2, "x");
-    try ts.expectCellText(4, 2, "F");
+    try ts.expectCellText(.{ .col = 4, .row = 0 }, "T");
+    try ts.expectCellText(.{ .col = 4, .row = 1 }, "T");
+    try ts.expectCellText(.{ .col = 0, .row = 2 }, "[");
+    try ts.expectCellText(.{ .col = 1, .row = 2 }, "x");
+    try ts.expectCellText(.{ .col = 4, .row = 2 }, "F");
     try std.testing.expect(ts.screen.cursor_vis);
     try std.testing.expectEqual(@as(u16, 4), ts.screen.cursor.col);
     try std.testing.expectEqual(@as(u16, 2), ts.screen.cursor.row);

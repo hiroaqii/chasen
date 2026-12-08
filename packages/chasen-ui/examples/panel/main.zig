@@ -51,8 +51,12 @@ const App = struct {
             .title_style = .{ .bold = true, .fg = .{ .index = 6 } },
         };
 
-        _ = sfc.borrowTextAt(0, 0, "Panel Example - app-composed content", .{ .bold = true });
-        _ = sfc.borrowTextAt(0, 1, "Esc: quit", .{ .fg = .gray });
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = 0 },
+            "Panel Example - app-composed content",
+            .{ .bold = true },
+        );
+        _ = sfc.borrowTextAt(.{ .col = 0, .row = 1 }, "Esc: quit", .{ .fg = .gray });
 
         var panel_area = sfc.child(.{ .col = 0, .row = 3, .width = panel_width, .height = panel_height });
         const frame = ui.Panel.frame(&panel_area, panel_opts);
@@ -65,10 +69,10 @@ const App = struct {
         // The content surface is normal app-owned space. Panel does not draw
         // these labels, the paragraph, or the status line; it only gives the app
         // a predictable inner area after border and padding are removed.
-        _ = content_area.borrowTextAt(0, 0, "Name", .{ .fg = .gray });
-        _ = content_area.borrowTextAt(12, 0, "chasen-ui", .{});
-        _ = content_area.borrowTextAt(0, 1, "Scope", .{ .fg = .gray });
-        _ = content_area.borrowTextAt(12, 1, "structure component", .{});
+        _ = content_area.borrowTextAt(.{ .col = 0, .row = 0 }, "Name", .{ .fg = .gray });
+        _ = content_area.borrowTextAt(.{ .col = 12, .row = 0 }, "chasen-ui", .{});
+        _ = content_area.borrowTextAt(.{ .col = 0, .row = 1 }, "Scope", .{ .fg = .gray });
+        _ = content_area.borrowTextAt(.{ .col = 12, .row = 1 }, "structure component", .{});
 
         if (content.height > 4) {
             var paragraph_area = content_area.child(.{

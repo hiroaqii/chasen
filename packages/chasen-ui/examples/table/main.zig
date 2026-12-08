@@ -75,12 +75,24 @@ const App = struct {
         const size = sfc.size();
         const partial_height: u16 = 7;
 
-        _ = sfc.borrowTextAt(0, 0, "Table Example - partial view", .{ .bold = true });
-        _ = sfc.borrowTextAt(0, 1, "Up/Down/j/k: scroll rendered rows  Esc: quit", .{ .fg = .gray });
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = 0 },
+            "Table Example - partial view",
+            .{ .bold = true },
+        );
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = 1 },
+            "Up/Down/j/k: scroll rendered rows  Esc: quit",
+            .{ .fg = .gray },
+        );
 
         // Minimal is still the simplest table shape: columns and a header
         // separator, without spreadsheet-style borders.
-        _ = sfc.borrowTextAt(0, 3, "minimal grid", .{ .bold = true, .fg = .{ .index = 6 } });
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = 3 },
+            "minimal grid",
+            .{ .bold = true, .fg = .{ .index = 6 } },
+        );
         var minimal_area = sfc.child(.{ .col = 0, .row = 4, .width = @min(size.width, self.table.naturalWidthFor(2, .minimal)), .height = 5 });
         self.table.view(&minimal_area, .{
             .column_gap = 2,
@@ -93,7 +105,11 @@ const App = struct {
         // viewSlice uses rendered-row units. The offset can land on the top
         // border, header, separator, body row, or bottom border. Table remains
         // display-only; the app owns the offset and clamps it in update().
-        _ = sfc.borrowTextAt(0, 10, "full grid partial view with cell padding", .{ .bold = true, .fg = .{ .index = 6 } });
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = 10 },
+            "full grid partial view with cell padding",
+            .{ .bold = true, .fg = .{ .index = 6 } },
+        );
         var partial_area = sfc.child(.{ .col = 0, .row = 11, .width = @min(size.width, self.table.naturalWidthFor(0, .full)), .height = @min(partial_height, size.height -| @min(size.height, 11)) });
         self.table.viewSlice(&partial_area, partialTableOptions(), .{
             .skip_rows = self.table_offset,
@@ -101,11 +117,25 @@ const App = struct {
         });
 
         const rendered_rows = self.table.renderedRowCountForOptions(partialTableOptions());
-        _ = try sfc.printAt(0, 19, .{ .fg = .gray }, "offset {d}/{d} rendered rows", .{ self.table_offset, self.maxTableOffset() });
-        _ = try sfc.printAt(0, 20, .{ .dim = true }, "table renders {d} rows including borders/header/body/bottom", .{rendered_rows});
+        _ = try sfc.printAt(
+            .{ .col = 0, .row = 19 },
+            .{ .fg = .gray },
+            "offset {d}/{d} rendered rows",
+            .{ self.table_offset, self.maxTableOffset() },
+        );
+        _ = try sfc.printAt(
+            .{ .col = 0, .row = 20 },
+            .{ .dim = true },
+            "table renders {d} rows including borders/header/body/bottom",
+            .{rendered_rows},
+        );
 
         const footer_row = @min(size.height -| 1, 27);
-        _ = sfc.borrowTextAt(0, footer_row, "Rows are borrowed; table owns no scroll or selection state.", .{ .dim = true });
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = footer_row },
+            "Rows are borrowed; table owns no scroll or selection state.",
+            .{ .dim = true },
+        );
     }
 };
 

@@ -164,11 +164,11 @@ const App = struct {
 
         // `printAt` formats into Chasen's frame arena, so the temporary string
         // is valid until the current render finishes.
-        _ = try surface.printAt(0, 0, .{}, "count: {d}", .{self.count});
+        _ = try surface.printAt(.{ .col = 0, .row = 0 }, .{}, "count: {d}", .{self.count});
 
         // `borrowTextAt` is cheap, but the text must outlive the render.
         // Static string literals are safe to borrow.
-        _ = surface.borrowTextAt(0, 2, "j/k: change  q: quit", .{ .fg = .gray });
+        _ = surface.borrowTextAt(.{ .col = 0, .row = 2 }, "j/k: change  q: quit", .{ .fg = .gray });
     }
 };
 

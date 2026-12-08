@@ -128,15 +128,15 @@ pub const List = struct {
             }, focused, selected);
             const marker = if (focused) opts.focused_marker else opts.marker;
 
-            _ = surface.borrowTextAt(0, row, marker, opts.marker_style);
+            _ = surface.borrowTextAt(.{ .col = 0, .row = row }, marker, opts.marker_style);
             if (width > 2) {
-                _ = surface.borrowTextAt(2, row, item, item_style);
+                _ = surface.borrowTextAt(.{ .col = 2, .row = row }, item, item_style);
             }
         }
 
         if (opts.show_cursor and self.items.len > 0 and self.focusedIndex() < visible_count) {
             const cursor_row: u16 = @intCast(self.focusedIndex());
-            surface.showCursor(@min(@as(u16, 2), width - 1), cursor_row);
+            surface.showCursor(.{ .col = @min(@as(u16, 2), width - 1), .row = cursor_row });
         }
     }
 };

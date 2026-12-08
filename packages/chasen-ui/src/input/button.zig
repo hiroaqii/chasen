@@ -66,18 +66,18 @@ pub const Button = struct {
         const width = surface.size().width;
         if (width == 0) return;
 
-        _ = surface.borrowTextAt(0, 0, "[", opts.style);
+        _ = surface.borrowTextAt(.{ .col = 0, .row = 0 }, "[", opts.style);
         if (width > 1) {
             const label_style = if (opts.focused) opts.focused_label_style else opts.label_style;
-            _ = surface.borrowTextAt(1, 0, self.label, label_style);
+            _ = surface.borrowTextAt(.{ .col = 1, .row = 0 }, self.label, label_style);
         }
         if (width > 2) {
             const close_col = @min(width - 1, @as(u16, 1) +| chasen.text.displayWidth(self.label));
-            _ = surface.borrowTextAt(close_col, 0, "]", opts.style);
+            _ = surface.borrowTextAt(.{ .col = close_col, .row = 0 }, "]", opts.style);
         }
 
         if (opts.show_cursor) {
-            surface.showCursor(@min(@as(u16, 1), width - 1), 0);
+            surface.showCursor(.{ .col = @min(@as(u16, 1), width - 1), .row = 0 });
         }
     }
 };
@@ -126,6 +126,6 @@ test "Button view handles maximum-width label" {
 
     button.view(&ts.surface, .{});
 
-    try ts.expectCellText(0, 0, "[");
-    try ts.expectCellText(2, 0, "]");
+    try ts.expectCellText(.{ .col = 0, .row = 0 }, "[");
+    try ts.expectCellText(.{ .col = 2, .row = 0 }, "]");
 }

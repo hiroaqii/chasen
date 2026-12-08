@@ -148,7 +148,7 @@ fn fillRegion(surface: *chasen.Surface, width: u16, height: u16, style: chasen.T
     while (row < height) : (row += 1) {
         var col: u16 = 0;
         while (col < width) : (col += 1) {
-            _ = surface.borrowTextAt(col, row, " ", style);
+            _ = surface.borrowTextAt(.{ .col = col, .row = row }, " ", style);
         }
     }
 }
@@ -157,14 +157,14 @@ fn drawText(surface: *chasen.Surface, cursor: *u16, row: u16, text: []const u8, 
     if (text.len == 0 or cursor.* >= width) return;
     const clipped = chasen.text.clipToWidth(text, width - cursor.*);
     if (clipped.len == 0) return;
-    _ = surface.borrowTextAt(cursor.*, row, clipped, style);
+    _ = surface.borrowTextAt(.{ .col = cursor.*, .row = row }, clipped, style);
     cursor.* +|= chasen.text.displayWidth(clipped);
 }
 
 fn drawSpaces(surface: *chasen.Surface, cursor: *u16, row: u16, count: u16, style: chasen.TextStyle, width: u16) void {
     var index: u16 = 0;
     while (index < count and cursor.* < width) : (index += 1) {
-        _ = surface.borrowTextAt(cursor.*, row, " ", style);
+        _ = surface.borrowTextAt(.{ .col = cursor.*, .row = row }, " ", style);
         cursor.* +|= 1;
     }
 }
@@ -218,14 +218,14 @@ test "Toast clips header and body to content width" {
         .padding = 2,
     });
 
-    try ts.expectCellText(2, 0, "A");
-    try ts.expectCellText(5, 0, "D");
-    try ts.expectCellText(6, 0, " ");
-    try ts.expectCellText(7, 0, " ");
-    try ts.expectCellText(2, 1, "a");
-    try ts.expectCellText(5, 1, "d");
-    try ts.expectCellText(6, 1, " ");
-    try ts.expectCellText(7, 1, " ");
+    try ts.expectCellText(.{ .col = 2, .row = 0 }, "A");
+    try ts.expectCellText(.{ .col = 5, .row = 0 }, "D");
+    try ts.expectCellText(.{ .col = 6, .row = 0 }, " ");
+    try ts.expectCellText(.{ .col = 7, .row = 0 }, " ");
+    try ts.expectCellText(.{ .col = 2, .row = 1 }, "a");
+    try ts.expectCellText(.{ .col = 5, .row = 1 }, "d");
+    try ts.expectCellText(.{ .col = 6, .row = 1 }, " ");
+    try ts.expectCellText(.{ .col = 7, .row = 1 }, " ");
 }
 
 test "Toast progressFilledCount maps progress to filled cells" {

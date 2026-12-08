@@ -43,10 +43,7 @@ pub const MessageBlock = struct {
     };
 
     /// A terminal cell coordinate inside the message block's surface.
-    pub const Point = struct {
-        col: u16,
-        row: u16,
-    };
+    pub const Point = chasen.Position;
 
     /// Create a message block.
     pub fn init(opts: Options) MessageBlock {
@@ -57,8 +54,16 @@ pub const MessageBlock = struct {
     pub fn view(self: *const MessageBlock, surface: *chasen.Surface, opts: ViewOptions) void {
         if (opts.hide_cursor) surface.hideCursor();
         const layout_result = self.layout(surface.size());
-        if (layout_result.title) |point| _ = surface.borrowTextAt(point.col, point.row, self.title, opts.title_style);
-        if (layout_result.message) |point| _ = surface.borrowTextAt(point.col, point.row, self.message, opts.message_style);
+        if (layout_result.title) |point| _ = surface.borrowTextAt(
+            point,
+            self.title,
+            opts.title_style,
+        );
+        if (layout_result.message) |point| _ = surface.borrowTextAt(
+            point,
+            self.message,
+            opts.message_style,
+        );
     }
 
     /// Return how many rows this message occupies before clipping.
@@ -92,7 +97,7 @@ pub const MessageBlock = struct {
 pub fn drawCenteredText(surface: *chasen.Surface, row: u16, text: []const u8, style: chasen.TextStyle) void {
     if (row >= surface.size().height) return;
     const col = centeredCol(surface.size().width, text);
-    _ = surface.borrowTextAt(col, row, text, style);
+    _ = surface.borrowTextAt(.{ .col = col, .row = row }, text, style);
 }
 
 fn centeredCol(width: u16, text: []const u8) u16 {
@@ -138,7 +143,7 @@ test "MessageBlock centers message-only content on its single row" {
     const block = MessageBlock.init(.{ .message = "Only" });
     block.view(&ts.surface, .{ .hide_cursor = false });
 
-    try ts.expectCellText(8, 2, "O");
+    try ts.expectCellText(.{ .col = 8, .row = 2 }, "O");
 }
 
 test "MessageBlock draws message-only content in one-row surfaces" {
@@ -149,5 +154,5 @@ test "MessageBlock draws message-only content in one-row surfaces" {
     const block = MessageBlock.init(.{ .message = "Only" });
     block.view(&ts.surface, .{ .hide_cursor = false });
 
-    try ts.expectCellText(8, 0, "O");
+    try ts.expectCellText(.{ .col = 8, .row = 0 }, "O");
 }

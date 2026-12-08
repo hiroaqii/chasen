@@ -164,7 +164,11 @@ pub const TextArea = struct {
         if (width == 0 or height == 0) return;
 
         if (self.value.items.len == 0 and self.placeholder.len > 0) {
-            _ = surface.borrowTextAt(0, 0, self.placeholder, opts.placeholder_style);
+            _ = surface.borrowTextAt(
+                .{ .col = 0, .row = 0 },
+                self.placeholder,
+                opts.placeholder_style,
+            );
         } else {
             drawLines(surface, self.value.items, opts.scroll_line, height, opts.style);
         }
@@ -174,7 +178,7 @@ pub const TextArea = struct {
             if (cursor.row >= opts.scroll_line) {
                 const visible_row = cursor.row - opts.scroll_line;
                 if (visible_row < height and cursor.col < width) {
-                    surface.showCursor(cursor.col, @intCast(visible_row));
+                    surface.showCursor(.{ .col = cursor.col, .row = @intCast(visible_row) });
                 }
             }
         }
@@ -282,7 +286,7 @@ fn drawLines(surface: *chasen.Surface, text: []const u8, scroll_line: usize, hei
     while (i <= text.len) : (i += 1) {
         if (i == text.len or text[i] == '\n') {
             if (source_line >= scroll_line) {
-                _ = surface.borrowTextAt(0, row, text[line_start..i], style);
+                _ = surface.borrowTextAt(.{ .col = 0, .row = row }, text[line_start..i], style);
                 row += 1;
                 if (row >= height) return;
             }

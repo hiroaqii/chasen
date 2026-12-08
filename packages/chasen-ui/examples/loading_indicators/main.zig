@@ -111,15 +111,35 @@ const App = struct {
         surface.clearAll();
         const area = surface.size();
         if (area.width < 64 or area.height < 24) {
-            _ = surface.borrowTextAt(0, 0, "Resize to at least 64x24. Esc: quit", .{});
+            _ = surface.borrowTextAt(
+                .{ .col = 0, .row = 0 },
+                "Resize to at least 64x24. Esc: quit",
+                .{},
+            );
             return;
         }
-        _ = surface.borrowTextAt(1, 0, "Loading Indicators", .{ .bold = true });
-        _ = surface.borrowTextAt(1, 1, "Space: pause/resume  [: slower  ]: faster  Esc: quit", .{ .fg = .gray });
-        _ = surface.borrowTextAt(1, 2, "s: size (all five)  c: color  r: reset", .{ .fg = .gray });
-        _ = try surface.printAt(1, 4, .{}, "{s} | {d} ms/cycle | {s} | color {d}", .{
-            if (self.running) "running" else "paused", periods_ms[self.period_index], @tagName(self.size), colors[self.color_index],
-        });
+        _ = surface.borrowTextAt(.{ .col = 1, .row = 0 }, "Loading Indicators", .{ .bold = true });
+        _ = surface.borrowTextAt(
+            .{ .col = 1, .row = 1 },
+            "Space: pause/resume  [: slower  ]: faster  Esc: quit",
+            .{ .fg = .gray },
+        );
+        _ = surface.borrowTextAt(
+            .{ .col = 1, .row = 2 },
+            "s: size (all five)  c: color  r: reset",
+            .{ .fg = .gray },
+        );
+        _ = try surface.printAt(
+            .{ .col = 1, .row = 4 },
+            .{},
+            "{s} | {d} ms/cycle | {s} | color {d}",
+            .{
+                if (self.running) "running" else "paused",
+                periods_ms[self.period_index],
+                @tagName(self.size),
+                colors[self.color_index],
+            },
+        );
         const style: chasen.TextStyle = .{ .fg = .{ .index = colors[self.color_index] } };
         const dots_spinner = if (self.size == .tiny) tiny_dots else dots;
         const wave_spinner = if (self.size == .tiny) tiny_wave else wave;
@@ -131,7 +151,12 @@ const App = struct {
         inline for (.{ .blocks, .arc, .ripple }, .{ "Blocks", "Arc", "Ripple" }, 0..) |kind, title, index| {
             const col = 1 + @as(u16, @intCast(index)) * (column_width + 1);
             const dims = graphics.loading.dimensions(kind, self.size);
-            _ = try surface.printAt(col, 10, .{ .bold = true }, "{s} {d}x{d}", .{ title, dims.width, dims.height });
+            _ = try surface.printAt(
+                .{ .col = col, .row = 10 },
+                .{ .bold = true },
+                "{s} {d}x{d}",
+                .{ title, dims.width, dims.height },
+            );
             var region = surface.child(.{ .col = col, .row = 12, .width = column_width, .height = 12 });
             const indicator = Indicator.init(.{ .kind = kind, .label = "Loading" });
             indicator.view(&region, .{ .phase = self.phase(), .size = self.size, .style = style });
@@ -206,30 +231,30 @@ test "gallery cycles from tiny through all sizes and redraws after resize" {
     defer tc.deinit();
     try app.view(&ts.surface);
     try std.testing.expectEqual(Indicator.Size.tiny, app.size);
-    try ts.expectCellText(1, 7, "⠁");
-    try ts.expectCellText(3, 8, "W");
-    try ts.expectCellText(1, 12, "▘");
-    try ts.expectCellText(22, 12, "⠇");
-    try ts.expectCellText(43, 12, "⠶");
+    try ts.expectCellText(.{ .col = 1, .row = 7 }, "⠁");
+    try ts.expectCellText(.{ .col = 3, .row = 8 }, "W");
+    try ts.expectCellText(.{ .col = 1, .row = 12 }, "▘");
+    try ts.expectCellText(.{ .col = 22, .row = 12 }, "⠇");
+    try ts.expectCellText(.{ .col = 43, .row = 12 }, "⠶");
     for ([_]Indicator.Size{ .small, .medium, .large, .tiny }) |size| {
         try app.update(.cycle_size, &tc.ctx);
         try std.testing.expectEqual(size, app.size);
         try app.view(&ts.surface);
-        try ts.expectCellText(if (size == .tiny) 3 else 7, 7, "D");
-        if (size == .large) try ts.expectCellText(1, 23, "L");
+        try ts.expectCellText(.{ .col = if (size == .tiny) 3 else 7, .row = 7 }, "D");
+        if (size == .large) try ts.expectCellText(.{ .col = 1, .row = 23 }, "L");
     }
-    try ts.expectCellText(1, 10, "B");
-    try ts.expectCellText(22, 10, "A");
-    try ts.expectCellText(43, 10, "R");
-    try ts.expectCellText(8, 10, "1");
-    try ts.expectCellText(1, 13, "L");
-    try ts.expectCellText(1, 23, " ");
+    try ts.expectCellText(.{ .col = 1, .row = 10 }, "B");
+    try ts.expectCellText(.{ .col = 22, .row = 10 }, "A");
+    try ts.expectCellText(.{ .col = 43, .row = 10 }, "R");
+    try ts.expectCellText(.{ .col = 8, .row = 10 }, "1");
+    try ts.expectCellText(.{ .col = 1, .row = 13 }, "L");
+    try ts.expectCellText(.{ .col = 1, .row = 23 }, " ");
     var narrow = ts.surface.child(.{ .col = 0, .row = 0, .width = 40, .height = 24 });
     try app.view(&narrow);
-    try ts.expectCellText(0, 0, "R");
-    try ts.expectCellText(1, 10, " ");
+    try ts.expectCellText(.{ .col = 0, .row = 0 }, "R");
+    try ts.expectCellText(.{ .col = 1, .row = 10 }, " ");
     try app.view(&ts.surface);
-    try ts.expectCellText(1, 10, "B");
+    try ts.expectCellText(.{ .col = 1, .row = 10 }, "B");
 }
 
 test "all tiny presets and samples occupy one terminal cell" {

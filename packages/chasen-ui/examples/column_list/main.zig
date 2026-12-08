@@ -97,8 +97,16 @@ const App = struct {
     }
 
     pub fn view(self: *const App, sfc: *chasen.Surface) !void {
-        _ = sfc.borrowTextAt(0, 0, "ColumnList Example - selectable columns", .{ .bold = true });
-        _ = sfc.borrowTextAt(0, 1, "Up/Down: move  Enter/Space: select  Esc: quit", .{ .fg = .gray });
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = 0 },
+            "ColumnList Example - selectable columns",
+            .{ .bold = true },
+        );
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = 1 },
+            "Up/Down: move  Enter/Space: select  Esc: quit",
+            .{ .fg = .gray },
+        );
 
         var list_area = sfc.child(.{ .col = 0, .row = 3, .width = 34, .height = 6 });
         self.list.view(&list_area, .{
@@ -109,19 +117,27 @@ const App = struct {
             .focused_selected_style = .{ .bold = true, .reverse = true },
         });
 
-        _ = sfc.borrowTextAt(40, 3, "App model", .{ .bold = true, .fg = language_accent });
-        _ = sfc.borrowTextAt(40, 4, "focused", .{ .fg = .gray });
-        _ = try sfc.printAt(51, 4, .{}, "{d}", .{self.list.focusedIndex()});
+        _ = sfc.borrowTextAt(
+            .{ .col = 40, .row = 3 },
+            "App model",
+            .{ .bold = true, .fg = language_accent },
+        );
+        _ = sfc.borrowTextAt(.{ .col = 40, .row = 4 }, "focused", .{ .fg = .gray });
+        _ = try sfc.printAt(.{ .col = 51, .row = 4 }, .{}, "{d}", .{self.list.focusedIndex()});
 
-        _ = sfc.borrowTextAt(40, 5, "selected", .{ .fg = .gray });
+        _ = sfc.borrowTextAt(.{ .col = 40, .row = 5 }, "selected", .{ .fg = .gray });
         if (self.selected_index) |index| {
-            _ = sfc.borrowTextAt(51, 5, rows[index][0].text, .{ .fg = language_accent });
+            _ = sfc.borrowTextAt(
+                .{ .col = 51, .row = 5 },
+                rows[index][0].text,
+                .{ .fg = language_accent },
+            );
         } else {
-            _ = sfc.borrowTextAt(51, 5, "None", .{ .dim = true });
+            _ = sfc.borrowTextAt(.{ .col = 51, .row = 5 }, "None", .{ .dim = true });
         }
 
-        _ = sfc.borrowTextAt(40, 7, "List owns focus", .{ .dim = true });
-        _ = sfc.borrowTextAt(40, 8, "Cells own display data", .{ .dim = true });
+        _ = sfc.borrowTextAt(.{ .col = 40, .row = 7 }, "List owns focus", .{ .dim = true });
+        _ = sfc.borrowTextAt(.{ .col = 40, .row = 8 }, "Cells own display data", .{ .dim = true });
     }
 };
 

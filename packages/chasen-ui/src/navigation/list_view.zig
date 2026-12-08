@@ -43,9 +43,9 @@ pub const ListViewport = struct {
             const selected = opts.selected_index != null and opts.selected_index.? == global_index;
             const marker = if (focused) opts.focused_marker else opts.marker;
 
-            _ = surface.borrowTextAt(0, row, marker, opts.marker_style);
+            _ = surface.borrowTextAt(.{ .col = 0, .row = row }, marker, opts.marker_style);
             if (size.width > 2) {
-                _ = surface.borrowTextAt(2, row, item, nav_util.fourStateStyle(.{
+                _ = surface.borrowTextAt(.{ .col = 2, .row = row }, item, nav_util.fourStateStyle(.{
                     .normal = opts.item_style,
                     .focused = opts.focused_style,
                     .selected = opts.selected_style,
@@ -56,7 +56,7 @@ pub const ListViewport = struct {
 
         if (opts.show_cursor and focused_index >= range.start and focused_index < range.end) {
             const cursor_row: u16 = @intCast(focused_index - range.start);
-            surface.showCursor(@min(@as(u16, 2), size.width - 1), cursor_row);
+            surface.showCursor(.{ .col = @min(@as(u16, 2), size.width - 1), .row = cursor_row });
         }
     }
 
@@ -102,10 +102,10 @@ test "ListViewport renders focused item inside the visible range" {
 
     ListViewport.view(&list, &ts.surface, .{});
 
-    try ts.expectCellText(2, 0, "G");
-    try ts.expectCellText(2, 1, "D");
-    try ts.expectCellText(0, 2, ">");
-    try ts.expectCellText(2, 2, "E");
+    try ts.expectCellText(.{ .col = 2, .row = 0 }, "G");
+    try ts.expectCellText(.{ .col = 2, .row = 1 }, "D");
+    try ts.expectCellText(.{ .col = 0, .row = 2 }, ">");
+    try ts.expectCellText(.{ .col = 2, .row = 2 }, "E");
 }
 
 test "ListViewport position text uses one-based ranges" {

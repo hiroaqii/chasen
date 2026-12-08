@@ -16,6 +16,7 @@ pub const Cell = surface.Cell;
 pub const CellChar = surface.CellChar;
 pub const CursorShape = surface.CursorShape;
 pub const Size = surface.Size;
+pub const Position = surface.Position;
 pub const Rect = surface.Rect;
 pub const PrintResult = surface.PrintResult;
 
@@ -161,9 +162,9 @@ test "runWith propagates a cell copy allocation failure before rendering the fra
             app_ctx.quit();
         }
         pub fn view(_: *const @This(), sfc: *Surface) !void {
-            sfc.writeCellBorrowed(0, 0, .{ .char = .{ .grapheme = "a" } });
+            sfc.writeCellBorrowed(.{ .col = 0, .row = 0 }, .{ .char = .{ .grapheme = "a" } });
             sfc.arena = std.testing.failing_allocator;
-            try sfc.writeCell(1, 0, .{ .char = .{ .grapheme = "b" } });
+            try sfc.writeCell(.{ .col = 1, .row = 0 }, .{ .char = .{ .grapheme = "b" } });
         }
         fn record(context: ?*anyopaque, event: TraceEvent) void {
             const seen: *Trace = @ptrCast(@alignCast(context.?));

@@ -67,8 +67,12 @@ const App = struct {
     }
 
     pub fn view(self: *const App, sfc: *chasen.Surface) !void {
-        _ = sfc.borrowTextAt(0, 0, "Spinner Example", .{ .bold = true });
-        _ = sfc.borrowTextAt(0, 1, "Space: pause/resume  Esc: quit", .{ .fg = .gray });
+        _ = sfc.borrowTextAt(.{ .col = 0, .row = 0 }, "Spinner Example", .{ .bold = true });
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = 1 },
+            "Space: pause/resume  Esc: quit",
+            .{ .fg = .gray },
+        );
 
         // The app passes the current frame index into Spinner.view. Replacing
         // this with a value from chasen-anim.loopIndex later would not require
@@ -85,8 +89,7 @@ const App = struct {
         // printAt formats into the frame arena before drawing, so this avoids
         // the short-lived buffer lifetime issue of allocPrint(...) + borrowTextAt(...).
         _ = try sfc.printAt(
-            0,
-            5,
+            .{ .col = 0, .row = 5 },
             .{ .dim = true },
             "frame index: {d}  elapsed: {d:.1}s  {s}",
             .{ self.frame_index, elapsed_seconds, status },

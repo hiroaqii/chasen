@@ -22,6 +22,12 @@ pub const Size = struct {
     height: u16,
 };
 
+/// Zero-based cell position relative to the top-left of the target Surface.
+pub const Position = struct {
+    col: u16,
+    row: u16,
+};
+
 /// A rectangular region, in terminal cells.
 pub const Rect = struct {
     col: u16,
@@ -113,16 +119,16 @@ pub const Surface = struct {
 
     /// Write one cell, copying its grapheme into the frame arena. A clipped
     /// write does not allocate. On allocation failure the cell is unchanged.
-    pub fn writeCell(self: *Surface, col: u16, row: u16, cell: Cell) !void {
-        if (!self.containsCell(col, row)) return;
-        self.vaxisWindow().writeCell(col, row, try self.copyCell(cell));
+    pub fn writeCell(self: *Surface, pos: Position, cell: Cell) !void {
+        if (!self.containsCell(pos)) return;
+        self.vaxisWindow().writeCell(pos.col, pos.row, try self.copyCell(cell));
     }
 
     /// Write without allocating. Keep the grapheme bytes valid and unchanged
     /// through render completion, or through their last read on a TestSurface.
-    pub fn writeCellBorrowed(self: *Surface, col: u16, row: u16, cell: Cell) void {
-        if (!self.containsCell(col, row)) return;
-        self.vaxisWindow().writeCell(col, row, vaxis_convert.cellToVaxis(cell));
+    pub fn writeCellBorrowed(self: *Surface, pos: Position, cell: Cell) void {
+        if (!self.containsCell(pos)) return;
+        self.vaxisWindow().writeCell(pos.col, pos.row, vaxis_convert.cellToVaxis(cell));
     }
 
     fn copyCell(self: *Surface, cell: Cell) !vaxis.Cell {
@@ -131,21 +137,22 @@ pub const Surface = struct {
         return vaxis_convert.cellToVaxis(copied);
     }
 
-    fn containsCell(self: *const Surface, col: u16, row: u16) bool {
-        return self.clippedCellRect(.{ .col = col, .row = row, .width = 1, .height = 1 }) != null;
+    fn containsCell(self: *const Surface, pos: Position) bool {
+        const rect: Rect = .{ .col = pos.col, .row = pos.row, .width = 1, .height = 1 };
+        return self.clippedCellRect(rect) != null;
     }
 
-    /// Read one cell at `col`, `row`.
+    /// Read one cell at `pos`.
     ///
     /// The returned cell is a borrowed view of screen-buffer text. Use it for
     /// same-frame inspection or read-modify-write operations. Copy
     /// `cell.char.grapheme` before storing the result in app or component state.
-    pub fn readCell(self: *const Surface, col: u16, row: u16) ?Cell {
-        const cell = self.vaxisWindowConst().readCell(col, row) orelse return null;
+    pub fn readCell(self: *const Surface, pos: Position) ?Cell {
+        const cell = self.vaxisWindowConst().readCell(pos.col, pos.row) orelse return null;
         return vaxis_convert.cellFromVaxis(cell);
     }
 
-    /// Print borrowed styled text at `col`, `row` without wrapping.
+    /// Print borrowed styled text at `pos` without wrapping.
     /// Stop before the first grapheme that exceeds the remaining cell width.
     /// The result position follows the printed prefix; clipping or LF sets
     /// `overflow`, while text that ends exactly at the right edge does not.
@@ -157,10 +164,10 @@ pub const Surface = struct {
     /// Use string literals or model and component buffers that stay unchanged
     /// through rendering. For a temporary or reusable buffer, use `textAt`.
     /// Use `printAt` to format directly into frame memory.
-    pub fn borrowTextAt(self: *Surface, col: u16, row: u16, str: []const u8, ts: TextStyle) PrintResult {
+    pub fn borrowTextAt(self: *Surface, pos: Position, str: []const u8, ts: TextStyle) PrintResult {
         const win = self.vaxisWindow();
         var prefix = str;
-        var remaining = win.width -| col;
+        var remaining = win.width -| pos.col;
         var iter = text_mod.graphemeIterator(str);
         while (iter.next()) |grapheme| {
             const bytes = grapheme.bytes(str);
@@ -177,8 +184,8 @@ pub const Surface = struct {
             .text = prefix,
             .style = vaxis_convert.textStyleToVaxis(ts),
         }, .{
-            .col_offset = col,
-            .row_offset = row,
+            .col_offset = pos.col,
+            .row_offset = pos.row,
             .wrap = .none,
         }));
         result.overflow = result.overflow or prefix.len < str.len;
@@ -199,9 +206,9 @@ pub const Surface = struct {
     /// Use this for dynamic text that already exists as a slice but may not
     /// live until render completion. It is the safe default when a caller is
     /// unsure whether `borrowTextAt` is valid.
-    pub fn textAt(self: *Surface, col: u16, row: u16, str: []const u8, ts: TextStyle) !PrintResult {
+    pub fn textAt(self: *Surface, pos: Position, str: []const u8, ts: TextStyle) !PrintResult {
         const copied = try self.copyText(str);
-        return self.borrowTextAt(col, row, copied, ts);
+        return self.borrowTextAt(pos, copied, ts);
     }
 
     /// Format text into the frame allocator, then print it with `borrowTextAt`.
@@ -211,14 +218,13 @@ pub const Surface = struct {
     /// result.
     pub fn printAt(
         self: *Surface,
-        col: u16,
-        row: u16,
+        pos: Position,
         ts: TextStyle,
         comptime fmt: []const u8,
         args: anytype,
     ) !PrintResult {
         const str = try std.fmt.allocPrint(self.arena, fmt, args);
-        return self.borrowTextAt(col, row, str, ts);
+        return self.borrowTextAt(pos, str, ts);
     }
 
     /// Return the terminal display width of `str`.
@@ -336,9 +342,9 @@ pub const Surface = struct {
         });
     }
 
-    /// Show the terminal cursor at `col`, `row`.
-    pub fn showCursor(self: *Surface, col: u16, row: u16) void {
-        self.vaxisWindow().showCursor(col, row);
+    /// Show the terminal cursor at `pos`.
+    pub fn showCursor(self: *Surface, pos: Position) void {
+        self.vaxisWindow().showCursor(pos.col, pos.row);
     }
 
     /// Hide the terminal cursor.
@@ -555,12 +561,13 @@ test "Column text APIs advance from the last wrapped text row" {
             column.borrowText("x", .{});
 
             for (case[0], 0..) |_, i| {
-                try std.testing.expectEqualStrings(case[0][i .. i + 1], ts.surface.readCell(
-                    @intCast(i % 4),
-                    @intCast(i / 4),
-                ).?.char.grapheme);
+                try std.testing.expectEqualStrings(case[0][i .. i + 1], ts.surface.readCell(.{
+                    .col = @intCast(i % 4),
+                    .row = @intCast(i / 4),
+                }).?.char.grapheme);
             }
-            try std.testing.expectEqualStrings("x", ts.surface.readCell(0, case[1]).?.char.grapheme);
+            const cell = ts.surface.readCell(.{ .col = 0, .row = case[1] }).?;
+            try std.testing.expectEqualStrings("x", cell.char.grapheme);
         }
     }
 }
@@ -583,10 +590,12 @@ test "Column preserves gap and explicit empty or newline movement" {
         var column = ts.surface.column(.{ .gap = case[1] });
         column.borrowText(case[0], .{});
         column.borrowText("x", .{});
-        try std.testing.expectEqualStrings("x", ts.surface.readCell(0, case[2]).?.char.grapheme);
+        const marker = ts.surface.readCell(.{ .col = 0, .row = case[2] }).?;
+        try std.testing.expectEqualStrings("x", marker.char.grapheme);
         if (case[2] > 1) {
             for (0..4) |col| {
-                try std.testing.expectEqualStrings(" ", ts.surface.readCell(@intCast(col), case[2] - 1).?.char.grapheme);
+                const cell = ts.surface.readCell(.{ .col = @intCast(col), .row = case[2] - 1 }).?;
+                try std.testing.expectEqualStrings(" ", cell.char.grapheme);
             }
         }
     }
@@ -605,7 +614,8 @@ test "Column height exhaustion does not draw outside the child" {
         for (0..3) |row| {
             for (0..6) |col| {
                 const expected = if (row == 1 and col >= 1 and col <= 4) str[col - 1 .. col] else "#";
-                try std.testing.expectEqualStrings(expected, ts.surface.readCell(@intCast(col), @intCast(row)).?.char.grapheme);
+                const cell = ts.surface.readCell(.{ .col = @intCast(col), .row = @intCast(row) }).?;
+                try std.testing.expectEqualStrings(expected, cell.char.grapheme);
             }
         }
     }
@@ -636,10 +646,12 @@ test "Column text APIs wrap wide graphemes within the child" {
         };
         for (expected, 0..) |row, y| {
             for (row, 0..) |grapheme, x| {
-                try std.testing.expectEqualStrings(grapheme, ts.surface.readCell(@intCast(x), @intCast(y)).?.char.grapheme);
+                const cell = ts.surface.readCell(.{ .col = @intCast(x), .row = @intCast(y) }).?;
+                try std.testing.expectEqualStrings(grapheme, cell.char.grapheme);
             }
         }
-        try std.testing.expectEqual(@as(u8, 2), child.readCell(0, 1).?.char.width);
+        const wide_cell = child.readCell(.{ .col = 0, .row = 1 }).?;
+        try std.testing.expectEqual(@as(u8, 2), wide_cell.char.width);
     }
 }
 
@@ -656,7 +668,7 @@ test "Column stops wide text at insufficient width or height" {
             for (0..6) |col| {
                 const drawn = case[0] == 4 and row == 1 and col >= 1 and col <= 3;
                 const expected = if (drawn) "abc"[col - 1 .. col] else "#";
-                const cell = ts.surface.readCell(@intCast(col), @intCast(row)).?;
+                const cell = ts.surface.readCell(.{ .col = @intCast(col), .row = @intCast(row) }).?;
                 try std.testing.expectEqualStrings(expected, cell.char.grapheme);
                 try std.testing.expectEqual(drawn, cell.style.bold);
             }
@@ -689,13 +701,14 @@ test "Surface.writeCell writes through to the window" {
     var ts = try testSurface(3, 2);
     ts.bind();
     defer ts.deinit();
+    const pos: Position = .{ .col = 1, .row = 0 };
 
-    try ts.surface.writeCell(1, 0, .{
+    try ts.surface.writeCell(pos, .{
         .char = .{ .grapheme = "x", .width = 1 },
         .style = .{ .bold = true },
     });
 
-    const cell = ts.surface.readCell(1, 0).?;
+    const cell = ts.surface.readCell(pos).?;
     try std.testing.expectEqualStrings("x", cell.char.grapheme);
     try std.testing.expect(cell.style.bold);
 }
@@ -704,6 +717,7 @@ test "Surface.writeCell and readCell roundtrip Chasen-owned cell fields" {
     var ts = try testSurface(3, 2);
     ts.bind();
     defer ts.deinit();
+    const pos: Position = .{ .col = 1, .row = 0 };
 
     const expected: Cell = .{
         .char = .{ .grapheme = "x", .width = 1 },
@@ -714,9 +728,9 @@ test "Surface.writeCell and readCell roundtrip Chasen-owned cell fields" {
             .underline_color = .{ .index = 5 },
         },
     };
-    try ts.surface.writeCell(1, 0, expected);
+    try ts.surface.writeCell(pos, expected);
 
-    const actual = ts.surface.readCell(1, 0).?;
+    const actual = ts.surface.readCell(pos).?;
     try std.testing.expect(actual.eql(expected));
 }
 
@@ -724,10 +738,11 @@ test "Surface.writeCell and readCell roundtrip wide text cell" {
     var ts = try testSurface(3, 2);
     ts.bind();
     defer ts.deinit();
+    const pos: Position = .{ .col = 1, .row = 0 };
 
-    try ts.surface.writeCell(1, 0, .{ .char = .{ .grapheme = "あ", .width = 2 } });
+    try ts.surface.writeCell(pos, .{ .char = .{ .grapheme = "あ", .width = 2 } });
 
-    const actual = ts.surface.readCell(1, 0).?;
+    const actual = ts.surface.readCell(pos).?;
     try std.testing.expectEqualStrings("あ", actual.char.grapheme);
     try std.testing.expectEqual(@as(u8, 2), actual.char.width);
 }
@@ -736,10 +751,11 @@ test "Surface.writeCell and readCell preserve unknown text width" {
     var ts = try testSurface(3, 2);
     ts.bind();
     defer ts.deinit();
+    const pos: Position = .{ .col = 1, .row = 0 };
 
-    try ts.surface.writeCell(1, 0, .{ .char = .{ .grapheme = "x", .width = 0 } });
+    try ts.surface.writeCell(pos, .{ .char = .{ .grapheme = "x", .width = 0 } });
 
-    const actual = ts.surface.readCell(1, 0).?;
+    const actual = ts.surface.readCell(pos).?;
     try std.testing.expectEqualStrings("x", actual.char.grapheme);
     try std.testing.expectEqual(@as(u8, 0), actual.char.width);
 }
@@ -748,12 +764,13 @@ test "Surface.readCell reads through from the window" {
     var ts = try testSurface(3, 2);
     ts.bind();
     defer ts.deinit();
+    const pos: Position = .{ .col = 2, .row = 1 };
 
-    try ts.surface.writeCell(2, 1, .{ .char = .{ .grapheme = "r", .width = 1 } });
+    try ts.surface.writeCell(pos, .{ .char = .{ .grapheme = "r", .width = 1 } });
 
-    const cell = ts.surface.readCell(2, 1).?;
+    const cell = ts.surface.readCell(pos).?;
     try std.testing.expectEqualStrings("r", cell.char.grapheme);
-    try std.testing.expect(ts.surface.readCell(3, 1) == null);
+    try std.testing.expect(ts.surface.readCell(.{ .col = 3, .row = 1 }) == null);
 }
 
 test "Surface.displayWidth uses terminal width rules" {
@@ -797,15 +814,16 @@ test "Surface.borrowTextAt prints unwrapped styled text at coordinates" {
     var ts = try testSurface(4, 2);
     ts.bind();
     defer ts.deinit();
+    const pos: Position = .{ .col = 1, .row = 0 };
 
-    const result = ts.surface.borrowTextAt(1, 0, "abc", .{ .fg = .{ .index = 2 } });
+    const result = ts.surface.borrowTextAt(pos, "abc", .{ .fg = .{ .index = 2 } });
 
     try std.testing.expectEqual(@as(u16, 4), result.col);
     try std.testing.expectEqual(@as(u16, 0), result.row);
     try std.testing.expect(!result.overflow);
 
-    const a = ts.surface.readCell(1, 0).?;
-    const c = ts.surface.readCell(3, 0).?;
+    const a = ts.surface.readCell(pos).?;
+    const c = ts.surface.readCell(.{ .col = 3, .row = 0 }).?;
     try std.testing.expectEqualStrings("a", a.char.grapheme);
     try std.testing.expectEqualStrings("c", c.char.grapheme);
     try std.testing.expect(a.style.fg.eql(.{ .index = 2 }));
@@ -840,16 +858,17 @@ test "Surface text APIs clip whole graphemes at the child right edge" {
         defer ts.deinit();
         try ts.surface.fillAll(.{ .char = .{ .grapheme = "#", .width = 1 } });
         var child = ts.surface.child(.{ .col = 1, .row = 1, .width = 4, .height = 1 });
+        const pos: Position = .{ .col = case.col, .row = 0 };
         const result = switch (case.api) {
-            .borrow => child.borrowTextAt(case.col, 0, case.str, .{ .bold = true }),
-            .copy => try child.textAt(case.col, 0, case.str, .{ .bold = true }),
-            .format => try child.printAt(case.col, 0, .{ .bold = true }, "{s}", .{case.str}),
+            .borrow => child.borrowTextAt(pos, case.str, .{ .bold = true }),
+            .copy => try child.textAt(pos, case.str, .{ .bold = true }),
+            .format => try child.printAt(pos, .{ .bold = true }, "{s}", .{case.str}),
         };
         try std.testing.expectEqual(PrintResult{ .col = case.end, .row = 0, .overflow = case.overflow }, result);
         for (0..3) |row| {
             for (0..6) |col| {
                 const expected = if (row == 1 and col >= 1 and col <= 4) case.cells[col - 1] else "#";
-                const cell = ts.surface.readCell(@intCast(col), @intCast(row)).?;
+                const cell = ts.surface.readCell(.{ .col = @intCast(col), .row = @intCast(row) }).?;
                 try std.testing.expectEqualStrings(expected, cell.char.grapheme);
                 try std.testing.expectEqual(!std.mem.eql(u8, expected, "#"), cell.style.bold);
                 if (cell.style.bold) try std.testing.expect(cell.char.width <= 5 - col);
@@ -874,16 +893,17 @@ test "Surface.textAt copies and prints dynamic text" {
     var ts = try testSurface(8, 2);
     ts.bind();
     defer ts.deinit();
+    const pos: Position = .{ .col = 1, .row = 0 };
 
     var buf: [4]u8 = .{ 't', 'e', 's', 't' };
-    const result = try ts.surface.textAt(1, 0, buf[0..], .{ .bold = true });
+    const result = try ts.surface.textAt(pos, buf[0..], .{ .bold = true });
     buf[0] = 'x';
 
     try std.testing.expectEqual(@as(u16, 5), result.col);
     try std.testing.expectEqual(@as(u16, 0), result.row);
     try std.testing.expect(!result.overflow);
 
-    const first = ts.surface.readCell(1, 0).?;
+    const first = ts.surface.readCell(pos).?;
     try std.testing.expectEqualStrings("t", first.char.grapheme);
     try std.testing.expect(first.style.bold);
 }
@@ -892,15 +912,16 @@ test "Surface.printAt formats text into the frame allocator" {
     var ts = try testSurface(12, 2);
     ts.bind();
     defer ts.deinit();
+    const pos: Position = .{ .col = 0, .row = 0 };
 
-    const result = try ts.surface.printAt(0, 0, .{ .fg = .{ .index = 3 } }, "line {d}", .{3});
+    const result = try ts.surface.printAt(pos, .{ .fg = .{ .index = 3 } }, "line {d}", .{3});
 
     try std.testing.expectEqual(@as(u16, 6), result.col);
     try std.testing.expectEqual(@as(u16, 0), result.row);
     try std.testing.expect(!result.overflow);
 
-    const l = ts.surface.readCell(0, 0).?;
-    const three = ts.surface.readCell(5, 0).?;
+    const l = ts.surface.readCell(pos).?;
+    const three = ts.surface.readCell(.{ .col = 5, .row = 0 }).?;
     try std.testing.expectEqualStrings("l", l.char.grapheme);
     try std.testing.expectEqualStrings("3", three.char.grapheme);
     try std.testing.expect(l.style.fg.eql(.{ .index = 3 }));
@@ -916,15 +937,15 @@ test "Surface.fill and clear affect a rect" {
         .style = .{ .dim = true },
     });
 
-    const outside = ts.surface.readCell(0, 0).?;
-    const inside = ts.surface.readCell(2, 2).?;
+    const outside = ts.surface.readCell(.{ .col = 0, .row = 0 }).?;
+    const inside = ts.surface.readCell(.{ .col = 2, .row = 2 }).?;
     try std.testing.expectEqualStrings(" ", outside.char.grapheme);
     try std.testing.expectEqualStrings("#", inside.char.grapheme);
     try std.testing.expect(inside.style.dim);
 
     ts.surface.clear(.{ .col = 1, .row = 1, .width = 2, .height = 2 });
 
-    const cleared = ts.surface.readCell(2, 2).?;
+    const cleared = ts.surface.readCell(.{ .col = 2, .row = 2 }).?;
     try std.testing.expectEqualStrings(" ", cleared.char.grapheme);
     try std.testing.expect(!cleared.style.dim);
 
@@ -944,14 +965,14 @@ test "Surface.child returns a clipped child surface" {
     try std.testing.expectEqual(@as(u16, 1), child_size.height);
     try std.testing.expectEqual(ts.surface.frameAllocator().ptr, child.frameAllocator().ptr);
 
-    try child.writeCell(0, 0, .{ .char = .{ .grapheme = "a", .width = 1 } });
-    try child.writeCell(1, 0, .{ .char = .{ .grapheme = "b", .width = 1 } });
-    try child.writeCell(2, 0, .{ .char = .{ .grapheme = "x", .width = 1 } });
+    try child.writeCell(.{ .col = 0, .row = 0 }, .{ .char = .{ .grapheme = "a", .width = 1 } });
+    try child.writeCell(.{ .col = 1, .row = 0 }, .{ .char = .{ .grapheme = "b", .width = 1 } });
+    try child.writeCell(.{ .col = 2, .row = 0 }, .{ .char = .{ .grapheme = "x", .width = 1 } });
 
-    const outside = ts.surface.readCell(0, 1).?;
-    const a = ts.surface.readCell(1, 1).?;
-    const b = ts.surface.readCell(2, 1).?;
-    const clipped = ts.surface.readCell(3, 1).?;
+    const outside = ts.surface.readCell(.{ .col = 0, .row = 1 }).?;
+    const a = ts.surface.readCell(.{ .col = 1, .row = 1 }).?;
+    const b = ts.surface.readCell(.{ .col = 2, .row = 1 }).?;
+    const clipped = ts.surface.readCell(.{ .col = 3, .row = 1 }).?;
 
     try std.testing.expectEqualStrings(" ", outside.char.grapheme);
     try std.testing.expectEqualStrings("a", a.char.grapheme);
@@ -998,8 +1019,8 @@ test "Surface.child clamps rect to parent bounds" {
 
     try child.fillAll(.{ .char = .{ .grapheme = "x", .width = 1 } });
 
-    const outside = ts.surface.readCell(2, 2).?;
-    const inside = ts.surface.readCell(3, 2).?;
+    const outside = ts.surface.readCell(.{ .col = 2, .row = 2 }).?;
+    const inside = ts.surface.readCell(.{ .col = 3, .row = 2 }).?;
 
     try std.testing.expectEqualStrings(" ", outside.char.grapheme);
     try std.testing.expectEqualStrings("x", inside.char.grapheme);
@@ -1010,17 +1031,17 @@ test "Surface.scroll affects only the requested rect" {
     ts.bind();
     defer ts.deinit();
 
-    try ts.surface.writeCell(1, 1, .{ .char = .{ .grapheme = "a", .width = 1 } });
-    try ts.surface.writeCell(1, 2, .{ .char = .{ .grapheme = "b", .width = 1 } });
-    try ts.surface.writeCell(1, 3, .{ .char = .{ .grapheme = "c", .width = 1 } });
-    try ts.surface.writeCell(0, 2, .{ .char = .{ .grapheme = "x", .width = 1 } });
+    try ts.surface.writeCell(.{ .col = 1, .row = 1 }, .{ .char = .{ .grapheme = "a" } });
+    try ts.surface.writeCell(.{ .col = 1, .row = 2 }, .{ .char = .{ .grapheme = "b" } });
+    try ts.surface.writeCell(.{ .col = 1, .row = 3 }, .{ .char = .{ .grapheme = "c" } });
+    try ts.surface.writeCell(.{ .col = 0, .row = 2 }, .{ .char = .{ .grapheme = "x" } });
 
     ts.surface.scroll(.{ .col = 1, .row = 1, .width = 2, .height = 3 }, 1);
 
-    const unchanged = ts.surface.readCell(0, 2).?;
-    const row1 = ts.surface.readCell(1, 1).?;
-    const row2 = ts.surface.readCell(1, 2).?;
-    const row3 = ts.surface.readCell(1, 3).?;
+    const unchanged = ts.surface.readCell(.{ .col = 0, .row = 2 }).?;
+    const row1 = ts.surface.readCell(.{ .col = 1, .row = 1 }).?;
+    const row2 = ts.surface.readCell(.{ .col = 1, .row = 2 }).?;
+    const row3 = ts.surface.readCell(.{ .col = 1, .row = 3 }).?;
 
     try std.testing.expectEqualStrings("x", unchanged.char.grapheme);
     try std.testing.expectEqualStrings("b", row1.char.grapheme);
@@ -1050,15 +1071,15 @@ test "Surface.scroll clears rect when rows reaches height" {
     ts.bind();
     defer ts.deinit();
 
-    try ts.surface.writeCell(1, 1, .{ .char = .{ .grapheme = "a", .width = 1 } });
-    try ts.surface.writeCell(1, 2, .{ .char = .{ .grapheme = "b", .width = 1 } });
-    try ts.surface.writeCell(0, 2, .{ .char = .{ .grapheme = "x", .width = 1 } });
+    try ts.surface.writeCell(.{ .col = 1, .row = 1 }, .{ .char = .{ .grapheme = "a" } });
+    try ts.surface.writeCell(.{ .col = 1, .row = 2 }, .{ .char = .{ .grapheme = "b" } });
+    try ts.surface.writeCell(.{ .col = 0, .row = 2 }, .{ .char = .{ .grapheme = "x" } });
 
     ts.surface.scroll(.{ .col = 1, .row = 1, .width = 2, .height = 2 }, 2);
 
-    const unchanged = ts.surface.readCell(0, 2).?;
-    const cleared_top = ts.surface.readCell(1, 1).?;
-    const cleared_bottom = ts.surface.readCell(1, 2).?;
+    const unchanged = ts.surface.readCell(.{ .col = 0, .row = 2 }).?;
+    const cleared_top = ts.surface.readCell(.{ .col = 1, .row = 1 }).?;
+    const cleared_bottom = ts.surface.readCell(.{ .col = 1, .row = 2 }).?;
 
     try std.testing.expectEqualStrings("x", unchanged.char.grapheme);
     try std.testing.expectEqualStrings(" ", cleared_top.char.grapheme);
@@ -1073,7 +1094,7 @@ test "Surface cursor APIs update screen cursor state" {
     ts.bind();
     defer ts.deinit();
 
-    ts.surface.showCursor(2, 1);
+    ts.surface.showCursor(.{ .col = 2, .row = 1 });
     try std.testing.expect(ts.screen.cursor_vis);
     try std.testing.expectEqual(@as(u16, 2), ts.screen.cursor.col);
     try std.testing.expectEqual(@as(u16, 1), ts.screen.cursor.row);
@@ -1095,13 +1116,13 @@ test "Surface.fillAll and clearAll affect the whole surface" {
         .style = .{ .dim = true },
     });
 
-    const filled = ts.surface.readCell(1, 1).?;
+    const filled = ts.surface.readCell(.{ .col = 1, .row = 1 }).?;
     try std.testing.expectEqualStrings("#", filled.char.grapheme);
     try std.testing.expect(filled.style.dim);
 
     ts.surface.clearAll();
 
-    const cleared = ts.surface.readCell(1, 1).?;
+    const cleared = ts.surface.readCell(.{ .col = 1, .row = 1 }).?;
     try std.testing.expectEqualStrings(" ", cleared.char.grapheme);
     try std.testing.expect(!cleared.style.dim);
 

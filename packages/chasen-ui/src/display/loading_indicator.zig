@@ -43,14 +43,18 @@ pub const LoadingIndicator = struct {
                 if (cell.intensity == 0) continue;
                 var style = opts.style;
                 style.dim = style.dim or cell.intensity < 0.5;
-                surface.writeCellBorrowed(@intCast(col), @intCast(row), .{
+                surface.writeCellBorrowed(.{ .col = @intCast(col), .row = @intCast(row) }, .{
                     .char = .{ .grapheme = cell.glyph, .width = 1 },
                     .style = style,
                 });
             }
         }
         if (self.label.len > 0 and dims.height < available.height)
-            _ = surface.borrowTextAt(0, dims.height, self.label, opts.label_style);
+            _ = surface.borrowTextAt(
+                .{ .col = 0, .row = dims.height },
+                self.label,
+                opts.label_style,
+            );
     }
 };
 
@@ -62,19 +66,19 @@ test "LoadingIndicator clips graphics and labels without touching neighbors" {
     var child = ts.surface.child(.{ .col = 2, .row = 1, .width = 1, .height = 2 });
     const indicator = LoadingIndicator.init(.{ .kind = .blocks, .label = "Loading" });
     indicator.view(&child, .{ .size = .large });
-    try ts.expectCellText(2, 1, "█");
+    try ts.expectCellText(.{ .col = 2, .row = 1 }, "█");
     indicator.view(&child, .{ .size = .tiny });
-    try ts.expectCellText(2, 1, "▘");
-    try ts.expectCellText(2, 2, "L");
+    try ts.expectCellText(.{ .col = 2, .row = 1 }, "▘");
+    try ts.expectCellText(.{ .col = 2, .row = 2 }, "L");
     for (0..5) |row| {
         for (0..8) |col| {
             if (col == 2 and row >= 1 and row < 3) continue;
-            try ts.expectCellText(@intCast(col), @intCast(row), ".");
+            try ts.expectCellText(.{ .col = @intCast(col), .row = @intCast(row) }, ".");
         }
     }
     var empty = ts.surface.child(.{ .col = 0, .row = 0, .width = 0, .height = 0 });
     indicator.view(&empty, .{});
-    try ts.expectCellText(0, 0, ".");
+    try ts.expectCellText(.{ .col = 0, .row = 0 }, ".");
 }
 
 test "LoadingIndicator clears former size and label while preserving requested styles" {
@@ -83,25 +87,25 @@ test "LoadingIndicator clears former size and label while preserving requested s
     defer ts.deinit();
     var indicator = LoadingIndicator.init(.{ .kind = .blocks, .label = "Working" });
     indicator.view(&ts.surface, .{ .size = .large });
-    try ts.expectCellText(0, 11, "W");
+    try ts.expectCellText(.{ .col = 0, .row = 11 }, "W");
     indicator.label = "OK";
     const style: chasen.TextStyle = .{ .fg = .{ .index = 14 }, .bg = .{ .index = 4 } };
     indicator.view(&ts.surface, .{ .size = .small, .style = style, .label_style = .{ .bold = true } });
-    try ts.expectCellText(0, 5, "O");
-    try ts.expectCellText(2, 5, " ");
-    try ts.expectCellText(0, 11, " ");
-    try ts.expectCellText(19, 10, " ");
-    try std.testing.expect(ts.surface.readCell(0, 0).?.style.fg.eql(style.fg));
-    try std.testing.expect(ts.surface.readCell(19, 10).?.style.bg.eql(style.bg));
-    try std.testing.expect(ts.surface.readCell(3, 0).?.style.dim);
-    try std.testing.expect(ts.surface.readCell(0, 5).?.style.bold);
+    try ts.expectCellText(.{ .col = 0, .row = 5 }, "O");
+    try ts.expectCellText(.{ .col = 2, .row = 5 }, " ");
+    try ts.expectCellText(.{ .col = 0, .row = 11 }, " ");
+    try ts.expectCellText(.{ .col = 19, .row = 10 }, " ");
+    try std.testing.expect(ts.surface.readCell(.{ .col = 0, .row = 0 }).?.style.fg.eql(style.fg));
+    try std.testing.expect(ts.surface.readCell(.{ .col = 19, .row = 10 }).?.style.bg.eql(style.bg));
+    try std.testing.expect(ts.surface.readCell(.{ .col = 3, .row = 0 }).?.style.dim);
+    try std.testing.expect(ts.surface.readCell(.{ .col = 0, .row = 5 }).?.style.bold);
     indicator.view(&ts.surface, .{ .size = .tiny });
-    try ts.expectCellText(0, 1, "O");
-    try ts.expectCellText(0, 4, " ");
-    try ts.expectCellText(0, 5, " ");
+    try ts.expectCellText(.{ .col = 0, .row = 1 }, "O");
+    try ts.expectCellText(.{ .col = 0, .row = 4 }, " ");
+    try ts.expectCellText(.{ .col = 0, .row = 5 }, " ");
     indicator.label = "";
     indicator.view(&ts.surface, .{ .size = .tiny });
-    try ts.expectCellText(0, 1, " ");
+    try ts.expectCellText(.{ .col = 0, .row = 1 }, " ");
 }
 
 test "LoadingIndicator redraw after phase change matches a fresh surface" {
@@ -118,8 +122,8 @@ test "LoadingIndicator redraw after phase change matches a fresh surface" {
     for (0..7) |row| {
         for (0..12) |col| {
             try std.testing.expectEqualDeep(
-                fresh.surface.readCell(@intCast(col), @intCast(row)).?,
-                reused.surface.readCell(@intCast(col), @intCast(row)).?,
+                fresh.surface.readCell(.{ .col = @intCast(col), .row = @intCast(row) }).?,
+                reused.surface.readCell(.{ .col = @intCast(col), .row = @intCast(row) }).?,
             );
         }
     }

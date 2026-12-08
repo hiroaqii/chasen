@@ -95,7 +95,7 @@ fn drawProgressBar(sfc: *chasen.Surface, col: u16, row: u16, width: u16, progres
     if (width == 0) return;
 
     const label = "transition";
-    _ = sfc.borrowTextAt(col, row, label, .{ .bold = true });
+    _ = sfc.borrowTextAt(.{ .col = col, .row = row }, label, .{ .bold = true });
     if (row + 1 >= sfc.size().height) return;
 
     const bar_width = width -| 2;
@@ -105,7 +105,7 @@ fn drawProgressBar(sfc: *chasen.Surface, col: u16, row: u16, width: u16, progres
     var i: u16 = 0;
     while (i < bar_width) : (i += 1) {
         const is_filled = i < filled;
-        sfc.writeCellBorrowed(col + i, row + 1, .{
+        sfc.writeCellBorrowed(.{ .col = col + i, .row = row + 1 }, .{
             .char = .{ .grapheme = if (is_filled) "#" else "-", .width = 1 },
             .style = if (is_filled) .{ .fg = .{ .index = 2 }, .bold = true } else .{ .dim = true },
         });

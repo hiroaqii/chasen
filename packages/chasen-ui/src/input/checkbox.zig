@@ -90,13 +90,13 @@ pub const Checkbox = struct {
 
         const marker = if (self.checked_value) "[x]" else "[ ]";
         const marker_style = if (self.checked_value) opts.checked_style else opts.style;
-        _ = surface.borrowTextAt(0, 0, marker, marker_style);
+        _ = surface.borrowTextAt(.{ .col = 0, .row = 0 }, marker, marker_style);
         if (self.label.len > 0) {
-            _ = surface.borrowTextAt(4, 0, self.label, opts.label_style);
+            _ = surface.borrowTextAt(.{ .col = 4, .row = 0 }, self.label, opts.label_style);
         }
 
         if (opts.show_cursor) {
-            surface.showCursor(@min(@as(u16, 1), width - 1), 0);
+            surface.showCursor(.{ .col = @min(@as(u16, 1), width - 1), .row = 0 });
         }
     }
 };

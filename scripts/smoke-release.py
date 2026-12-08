@@ -187,15 +187,15 @@ def main():
             checks = """const ui = @import("chasen_ui");
     const core = @import("chasen_core");
     const graphics = @import("chasen_graphics");
-    if (pkg.Surface != core.Surface or pkg.ui.Label != ui.Label or
+    if (pkg.Surface != core.Surface or pkg.Position != core.Position or pkg.ui.Label != ui.Label or
         pkg.graphics.pixel.Pixel != graphics.pixel.Pixel) @compileError("split module identity");
     var screen: pkg.testing.TestSurface = undefined;
     try screen.initWithAllocator(8, 1, @import("std").heap.page_allocator);
     defer screen.deinit();
     const label: pkg.ui.Label = @import("status_widget").statusLabel("OK");
     label.view(&screen.surface, .{});
-    try screen.expectCellText(0, 0, "O");
-    try screen.expectCellText(1, 0, "K");"""
+    try screen.expectCellText(.{ .col = 0, .row = 0 }, "O");
+    try screen.expectCellText(.{ .col = 1, .row = 0 }, "K");"""
             check_consumer("mixed", mixed, {**archives, "status_widget": widget},
                            base, work, env, checks)
             print("mixed: rendered a third-party widget's label on the umbrella Surface", flush=True)

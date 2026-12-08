@@ -43,7 +43,7 @@ const Selection = struct {
     pub fn view(self: *const Selection, surface: *chasen.Surface) !void {
         surface.clearAll();
 
-        _ = surface.borrowTextAt(0, 0, "Select a language", .{ .bold = true });
+        _ = surface.borrowTextAt(.{ .col = 0, .row = 0 }, "Select a language", .{ .bold = true });
 
         for (items, 0..) |label, index| {
             const marker = if (index == self.selected) "> " else "  ";
@@ -52,11 +52,25 @@ const Selection = struct {
             else
                 .{};
 
-            _ = try surface.printAt(0, @intCast(index + 2), style, "{s}{s}", .{ marker, label });
+            _ = try surface.printAt(
+                .{ .col = 0, .row = @intCast(index + 2) },
+                style,
+                "{s}{s}",
+                .{ marker, label },
+            );
         }
 
-        _ = try surface.printAt(0, 6, .{ .fg = .gray }, "selected: {s}", .{items[self.selected]});
-        _ = surface.borrowTextAt(0, 8, "↑/↓/j/k: move  q: quit", .{ .fg = .gray });
+        _ = try surface.printAt(
+            .{ .col = 0, .row = 6 },
+            .{ .fg = .gray },
+            "selected: {s}",
+            .{items[self.selected]},
+        );
+        _ = surface.borrowTextAt(
+            .{ .col = 0, .row = 8 },
+            "↑/↓/j/k: move  q: quit",
+            .{ .fg = .gray },
+        );
     }
 };
 

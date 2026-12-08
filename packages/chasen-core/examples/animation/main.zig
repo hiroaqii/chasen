@@ -66,19 +66,22 @@ const Animation = struct {
         sfc.hideCursor();
 
         const size = sfc.size();
-        _ = sfc.borrowTextAt(0, 0, "requestFrame animation", .{ .bold = true });
+        _ = sfc.borrowTextAt(.{ .col = 0, .row = 0 }, "requestFrame animation", .{ .bold = true });
 
         const status = if (self.running) "running" else "paused";
         // Formatted text created during view should use printAt so the
         // temporary string is stored in the frame arena.
         _ = try sfc.printAt(
-            0,
-            1,
+            .{ .col = 0, .row = 1 },
             .{ .fg = .gray },
             "frame: {d}  delta: {d}ms  {s}",
             .{ self.frame_index, self.last_delta_ms, status },
         );
-        _ = sfc.borrowTextAt(0, 2, "space: pause/resume  q: quit", .{ .dim = true });
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = 2 },
+            "space: pause/resume  q: quit",
+            .{ .dim = true },
+        );
 
         if (size.width == 0 or size.height < 4) return;
 
@@ -86,7 +89,7 @@ const Animation = struct {
         const track_row: u16 = 3;
         var col: u16 = 0;
         while (col < size.width) : (col += 1) {
-            sfc.writeCellBorrowed(col, track_row, .{
+            sfc.writeCellBorrowed(.{ .col = col, .row = track_row }, .{
                 .char = .{ .grapheme = "-", .width = 1 },
                 .style = .{ .dim = true },
             });
@@ -94,7 +97,7 @@ const Animation = struct {
 
         const span: u64 = @intCast(size.width);
         const marker_col: u16 = @intCast(self.frame_index % span);
-        sfc.writeCellBorrowed(marker_col, track_row, .{
+        sfc.writeCellBorrowed(.{ .col = marker_col, .row = track_row }, .{
             .char = .{ .grapheme = "o", .width = 1 },
             .style = .{ .bold = true, .fg = .{ .index = 2 } },
         });

@@ -177,7 +177,7 @@ fn drawSegment(surface: *Surface, cursor: *Cursor, max_x: u16, str: []const u8, 
     const clipped = text.clipToWidth(str, remaining);
     if (clipped.len == 0) return;
 
-    _ = try surface.textAt(cursor.x, cursor.y, clipped, ts);
+    _ = try surface.textAt(.{ .col = cursor.x, .row = cursor.y }, clipped, ts);
     cursor.x += text.displayWidth(clipped);
 }
 
@@ -223,8 +223,8 @@ test "key hint draw writes styled key action items" {
     try std.testing.expectEqual(@as(usize, 2), result.items_drawn);
     try std.testing.expect(!result.overflow);
 
-    const q = ts.surface.readCell(0, 0).?;
-    const quit = ts.surface.readCell(3, 0).?;
+    const q = ts.surface.readCell(.{ .col = 0, .row = 0 }).?;
+    const quit = ts.surface.readCell(.{ .col = 3, .row = 0 }).?;
     try std.testing.expectEqualStrings("q", q.char.grapheme);
     try std.testing.expect(q.style.bold);
     try std.testing.expectEqualStrings("q", quit.char.grapheme);
@@ -245,9 +245,18 @@ test "key hint draw ellipsizes at item boundary" {
     try std.testing.expectEqual(@as(u16, 1), result.lines_used);
     try std.testing.expectEqual(@as(usize, 1), result.items_drawn);
     try std.testing.expect(result.overflow);
-    try std.testing.expectEqualStrings(".", ts.surface.readCell(19, 0).?.char.grapheme);
-    try std.testing.expectEqualStrings(".", ts.surface.readCell(20, 0).?.char.grapheme);
-    try std.testing.expectEqualStrings(".", ts.surface.readCell(21, 0).?.char.grapheme);
+    try std.testing.expectEqualStrings(
+        ".",
+        ts.surface.readCell(.{ .col = 19, .row = 0 }).?.char.grapheme,
+    );
+    try std.testing.expectEqualStrings(
+        ".",
+        ts.surface.readCell(.{ .col = 20, .row = 0 }).?.char.grapheme,
+    );
+    try std.testing.expectEqualStrings(
+        ".",
+        ts.surface.readCell(.{ .col = 21, .row = 0 }).?.char.grapheme,
+    );
 }
 
 test "key hint draw does not prefix ellipsis with separator before first item" {
@@ -262,9 +271,18 @@ test "key hint draw does not prefix ellipsis with separator before first item" {
     try std.testing.expectEqual(@as(u16, 1), result.lines_used);
     try std.testing.expectEqual(@as(usize, 0), result.items_drawn);
     try std.testing.expect(result.overflow);
-    try std.testing.expectEqualStrings(".", ts.surface.readCell(5, 0).?.char.grapheme);
-    try std.testing.expectEqualStrings(".", ts.surface.readCell(6, 0).?.char.grapheme);
-    try std.testing.expectEqualStrings(".", ts.surface.readCell(7, 0).?.char.grapheme);
+    try std.testing.expectEqualStrings(
+        ".",
+        ts.surface.readCell(.{ .col = 5, .row = 0 }).?.char.grapheme,
+    );
+    try std.testing.expectEqualStrings(
+        ".",
+        ts.surface.readCell(.{ .col = 6, .row = 0 }).?.char.grapheme,
+    );
+    try std.testing.expectEqualStrings(
+        ".",
+        ts.surface.readCell(.{ .col = 7, .row = 0 }).?.char.grapheme,
+    );
 }
 
 test "key hint draw handles oversized separator and ellipsis widths" {
@@ -306,7 +324,10 @@ test "key hint draw wraps at item boundary" {
     try std.testing.expectEqual(@as(u16, 2), result.lines_used);
     try std.testing.expectEqual(@as(usize, 3), result.items_drawn);
     try std.testing.expect(!result.overflow);
-    try std.testing.expectEqualStrings("E", ts.surface.readCell(0, 1).?.char.grapheme);
+    try std.testing.expectEqualStrings(
+        "E",
+        ts.surface.readCell(.{ .col = 0, .row = 1 }).?.char.grapheme,
+    );
 }
 
 test "key hint draw copies stack-backed item text" {
@@ -321,7 +342,10 @@ test "key hint draw copies stack-backed item text" {
     @memset(&key_buf, '%');
 
     try std.testing.expectEqual(@as(usize, 1), result.items_drawn);
-    try std.testing.expectEqualStrings("c", ts.surface.readCell(0, 0).?.char.grapheme);
+    try std.testing.expectEqualStrings(
+        "c",
+        ts.surface.readCell(.{ .col = 0, .row = 0 }).?.char.grapheme,
+    );
 }
 
 test {

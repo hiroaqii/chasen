@@ -119,9 +119,13 @@ pub const Select = struct {
         const width = surface.size().width;
         if (width == 0) return;
 
-        _ = surface.borrowTextAt(0, 0, opts.prev_marker, opts.marker_style);
+        _ = surface.borrowTextAt(.{ .col = 0, .row = 0 }, opts.prev_marker, opts.marker_style);
         if (width > 1) {
-            _ = surface.borrowTextAt(width - 1, 0, opts.next_marker, opts.marker_style);
+            _ = surface.borrowTextAt(
+                .{ .col = width - 1, .row = 0 },
+                opts.next_marker,
+                opts.marker_style,
+            );
         }
 
         const label = self.selectedLabel() orelse opts.empty_label;
@@ -133,7 +137,7 @@ pub const Select = struct {
         }
 
         if (opts.show_cursor) {
-            surface.showCursor(0, 0);
+            surface.showCursor(.{ .col = 0, .row = 0 });
         }
     }
 
@@ -162,7 +166,7 @@ fn drawClippedLabel(surface: *chasen.Surface, col: u16, max_col: u16, label: []c
     if (label.len == 0 or col >= max_col) return;
     const clipped = chasen.text.clipToWidth(label, max_col - col);
     if (clipped.len == 0) return;
-    _ = surface.borrowTextAt(col, 0, clipped, style);
+    _ = surface.borrowTextAt(.{ .col = col, .row = 0 }, clipped, style);
 }
 
 test {
@@ -217,10 +221,10 @@ test "Select clips long labels before right marker" {
 
     select.view(&ts.surface, .{ .show_cursor = false });
 
-    try ts.expectCellText(0, 0, "<");
-    try ts.expectCellText(2, 0, "a");
-    try ts.expectCellText(4, 0, "c");
-    try ts.expectCellText(5, 0, ">");
+    try ts.expectCellText(.{ .col = 0, .row = 0 }, "<");
+    try ts.expectCellText(.{ .col = 2, .row = 0 }, "a");
+    try ts.expectCellText(.{ .col = 4, .row = 0 }, "c");
+    try ts.expectCellText(.{ .col = 5, .row = 0 }, ">");
 }
 
 test "Select update moves selection with clamp behavior" {

@@ -174,8 +174,8 @@ def check_upgrade_consumer(work, server, base, archives, *, name, new_core):
     defer screen.deinit();
     const label = ui.Label.init(.{ .text = ui.release_fixture_text });
     label.view(&screen.surface, .{});
-    try screen.expectCellText(0, 0, "O");
-    try screen.expectCellText(1, 0, "K");"""
+    try screen.expectCellText(.{ .col = 0, .row = 0 }, "O");
+    try screen.expectCellText(.{ .col = 1, .row = 0 }, "K");"""
     SMOKE["check_consumer"](name, ["chasen", "chasen-ui"], archives, base, work, env, checks)
     expected = set(archives.values())
     if server.requested != expected:

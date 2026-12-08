@@ -205,8 +205,12 @@ const App = struct {
         frame.view();
 
         var content = frame.contentSurface();
-        _ = content.borrowTextAt(0, 0, "Components draw inside app-owned regions.", .{});
-        _ = content.borrowTextAt(0, 2, "Esc: quit", .{ .fg = .gray });
+        _ = content.borrowTextAt(
+            .{ .col = 0, .row = 0 },
+            "Components draw inside app-owned regions.",
+            .{},
+        );
+        _ = content.borrowTextAt(.{ .col = 0, .row = 2 }, "Esc: quit", .{ .fg = .gray });
     }
 };
 

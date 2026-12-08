@@ -66,14 +66,14 @@ pub const Badge = struct {
 
 fn drawText(surface: *chasen.Surface, cursor: *u16, text: []const u8, style: chasen.TextStyle, width: u16) void {
     if (text.len == 0 or cursor.* >= width) return;
-    _ = surface.borrowTextAt(cursor.*, 0, text, style);
+    _ = surface.borrowTextAt(.{ .col = cursor.*, .row = 0 }, text, style);
     cursor.* +|= chasen.text.displayWidth(text);
 }
 
 fn drawSpaces(surface: *chasen.Surface, cursor: *u16, count: u16, style: chasen.TextStyle, width: u16) void {
     var index: u16 = 0;
     while (index < count and cursor.* < width) : (index += 1) {
-        _ = surface.borrowTextAt(cursor.*, 0, " ", style);
+        _ = surface.borrowTextAt(.{ .col = cursor.*, .row = 0 }, " ", style);
         cursor.* +|= 1;
     }
 }

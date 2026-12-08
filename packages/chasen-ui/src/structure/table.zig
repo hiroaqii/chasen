@@ -399,14 +399,14 @@ fn gridRightGlyph(style: Table.GridStyle, kind: GridLineKind) []const u8 {
 
 fn drawGridGlyph(surface: *chasen.Surface, cursor: *u16, row: u16, glyph: []const u8, style: chasen.TextStyle, max_width: u16) void {
     if (cursor.* >= max_width) return;
-    _ = surface.borrowTextAt(cursor.*, row, glyph, style);
+    _ = surface.borrowTextAt(.{ .col = cursor.*, .row = row }, glyph, style);
     cursor.* +|= 1;
 }
 
 fn drawRepeatedGlyph(surface: *chasen.Surface, cursor: *u16, row: u16, glyph: []const u8, count: u16, style: chasen.TextStyle, max_width: u16) void {
     var index: u16 = 0;
     while (index < count and cursor.* < max_width) : (index += 1) {
-        _ = surface.borrowTextAt(cursor.*, row, glyph, style);
+        _ = surface.borrowTextAt(.{ .col = cursor.*, .row = row }, glyph, style);
         cursor.* +|= 1;
     }
 }
@@ -475,7 +475,7 @@ fn drawSeparator(
         const width = @min(column.width, remaining);
         var col: u16 = 0;
         while (col < width) : (col += 1) {
-            _ = surface.borrowTextAt(cursor + col, row, "-", style);
+            _ = surface.borrowTextAt(.{ .col = cursor + col, .row = row }, "-", style);
         }
         cursor +|= column.width;
     }
@@ -508,13 +508,13 @@ fn drawCell(
     });
     const drawn_width = chasen.text.displayWidth(text);
     const offset = layout.horizontalOffset(text_width, drawn_width, alignment);
-    _ = child.borrowTextAt(offset, 0, text, style);
+    _ = child.borrowTextAt(.{ .col = offset, .row = 0 }, text, style);
 }
 
 fn fillCellRange(surface: *chasen.Surface, col: u16, row: u16, width: u16, style: chasen.TextStyle) void {
     var offset: u16 = 0;
     while (offset < width) : (offset += 1) {
-        _ = surface.borrowTextAt(col + offset, row, " ", style);
+        _ = surface.borrowTextAt(.{ .col = col + offset, .row = row }, " ", style);
     }
 }
 
@@ -655,7 +655,7 @@ fn expectTableCapacity(opts: Table.ViewOptions) !void {
             var body_rows: usize = 0;
             var rendered_rows: usize = 0;
             for (0..height) |row| {
-                const cell = ts.cellText(col, @intCast(row));
+                const cell = ts.cellText(.{ .col = col, .row = @intCast(row) });
                 if (std.mem.eql(u8, cell, "B")) body_rows += 1;
                 if (!std.mem.eql(u8, cell, " ")) rendered_rows += 1;
             }
@@ -724,8 +724,8 @@ test "Table viewSlice skips rendered rows in full grid" {
         .max_rows = 2,
     });
 
-    try ts.expectCellText(1, 0, "o");
-    try ts.expectCellText(1, 1, "t");
+    try ts.expectCellText(.{ .col = 1, .row = 0 }, "o");
+    try ts.expectCellText(.{ .col = 1, .row = 1 }, "t");
 }
 
 test "Table viewSlice draws real bottom border only when visible" {
@@ -752,8 +752,8 @@ test "Table viewSlice draws real bottom border only when visible" {
         .max_rows = 2,
     });
 
-    try ts.expectCellText(1, 0, "t");
-    try ts.expectCellText(0, 1, "+");
+    try ts.expectCellText(.{ .col = 1, .row = 0 }, "t");
+    try ts.expectCellText(.{ .col = 0, .row = 1 }, "+");
 }
 
 test "Table column cell_style overrides body cell style" {
@@ -777,8 +777,8 @@ test "Table column cell_style overrides body cell style" {
         .cell_style = .{},
     });
 
-    try std.testing.expect(!ts.surface.readCell(0, 0).?.style.fg.eql(accent));
-    try std.testing.expect(ts.surface.readCell(5, 0).?.style.fg.eql(accent));
+    try std.testing.expect(!ts.surface.readCell(.{ .col = 0, .row = 0 }).?.style.fg.eql(accent));
+    try std.testing.expect(ts.surface.readCell(.{ .col = 5, .row = 0 }).?.style.fg.eql(accent));
 }
 
 test "Table cell_padding draws header and body padding with their styles" {
@@ -803,17 +803,21 @@ test "Table cell_padding draws header and body padding with their styles" {
         .cell_padding = .{ .left = 1, .right = 1 },
     });
 
-    try ts.expectCellText(0, 0, " ");
-    try ts.expectCellText(1, 0, "H");
-    try ts.expectCellText(4, 0, " ");
-    try std.testing.expect(ts.surface.readCell(0, 0).?.style.fg.eql(header_color));
-    try std.testing.expect(ts.surface.readCell(4, 0).?.style.fg.eql(header_color));
+    try ts.expectCellText(.{ .col = 0, .row = 0 }, " ");
+    try ts.expectCellText(.{ .col = 1, .row = 0 }, "H");
+    try ts.expectCellText(.{ .col = 4, .row = 0 }, " ");
+    try std.testing.expect(
+        ts.surface.readCell(.{ .col = 0, .row = 0 }).?.style.fg.eql(header_color),
+    );
+    try std.testing.expect(
+        ts.surface.readCell(.{ .col = 4, .row = 0 }).?.style.fg.eql(header_color),
+    );
 
-    try ts.expectCellText(0, 2, " ");
-    try ts.expectCellText(1, 2, "a");
-    try ts.expectCellText(4, 2, " ");
-    try std.testing.expect(ts.surface.readCell(0, 2).?.style.fg.eql(body_color));
-    try std.testing.expect(ts.surface.readCell(4, 2).?.style.fg.eql(body_color));
+    try ts.expectCellText(.{ .col = 0, .row = 2 }, " ");
+    try ts.expectCellText(.{ .col = 1, .row = 2 }, "a");
+    try ts.expectCellText(.{ .col = 4, .row = 2 }, " ");
+    try std.testing.expect(ts.surface.readCell(.{ .col = 0, .row = 2 }).?.style.fg.eql(body_color));
+    try std.testing.expect(ts.surface.readCell(.{ .col = 4, .row = 2 }).?.style.fg.eql(body_color));
 }
 
 test "Table empty cell_padding does not fill unused cell area" {
@@ -821,7 +825,8 @@ test "Table empty cell_padding does not fill unused cell area" {
     try ts.init(8, 2);
     defer ts.deinit();
 
-    _ = ts.surface.borrowTextAt(3, 0, "z", .{});
+    const unused: chasen.Position = .{ .col = 3, .row = 0 };
+    _ = ts.surface.borrowTextAt(unused, "z", .{});
 
     const columns = [_]Table.Column{
         .{ .header = "A", .width = 5 },
@@ -837,9 +842,10 @@ test "Table empty cell_padding does not fill unused cell area" {
         .cell_style = .{ .fg = chasen.Color{ .rgb = .{ 166, 227, 161 } } },
     });
 
-    try ts.expectCellText(0, 0, "x");
-    try ts.expectCellText(3, 0, "z");
-    try std.testing.expect(!ts.surface.readCell(3, 0).?.style.fg.eql(chasen.Color{ .rgb = .{ 166, 227, 161 } }));
+    try ts.expectCellText(.{ .col = 0, .row = 0 }, "x");
+    try ts.expectCellText(unused, "z");
+    const untouched = ts.surface.readCell(unused).?;
+    try std.testing.expect(!untouched.style.fg.eql(chasen.Color{ .rgb = .{ 166, 227, 161 } }));
 }
 
 test "Table cell_padding uses column cell_style for padding" {
@@ -862,11 +868,11 @@ test "Table cell_padding uses column cell_style for padding" {
         .cell_padding = .{ .left = 1, .right = 1 },
     });
 
-    try ts.expectCellText(0, 0, " ");
-    try ts.expectCellText(1, 0, "x");
-    try ts.expectCellText(4, 0, " ");
-    try std.testing.expect(ts.surface.readCell(0, 0).?.style.fg.eql(accent));
-    try std.testing.expect(ts.surface.readCell(4, 0).?.style.fg.eql(accent));
+    try ts.expectCellText(.{ .col = 0, .row = 0 }, " ");
+    try ts.expectCellText(.{ .col = 1, .row = 0 }, "x");
+    try ts.expectCellText(.{ .col = 4, .row = 0 }, " ");
+    try std.testing.expect(ts.surface.readCell(.{ .col = 0, .row = 0 }).?.style.fg.eql(accent));
+    try std.testing.expect(ts.surface.readCell(.{ .col = 4, .row = 0 }).?.style.fg.eql(accent));
 }
 
 test "Table cell_padding clips text when padding consumes width" {
@@ -888,8 +894,8 @@ test "Table cell_padding clips text when padding consumes width" {
         .cell_padding = .{ .left = 1, .right = 1 },
     });
 
-    try ts.expectCellText(0, 0, " ");
-    try ts.expectCellText(1, 0, " ");
+    try ts.expectCellText(.{ .col = 0, .row = 0 }, " ");
+    try ts.expectCellText(.{ .col = 1, .row = 0 }, " ");
 }
 
 test "Table cell_padding aligns text inside padded content width" {
@@ -911,9 +917,9 @@ test "Table cell_padding aligns text inside padded content width" {
         .cell_padding = .{ .left = 1, .right = 1 },
     });
 
-    try ts.expectCellText(0, 0, " ");
-    try ts.expectCellText(4, 0, "x");
-    try ts.expectCellText(5, 0, " ");
+    try ts.expectCellText(.{ .col = 0, .row = 0 }, " ");
+    try ts.expectCellText(.{ .col = 4, .row = 0 }, "x");
+    try ts.expectCellText(.{ .col = 5, .row = 0 }, " ");
 }
 
 test "Table right-aligns wide text by display width" {
@@ -934,7 +940,7 @@ test "Table right-aligns wide text by display width" {
         .show_header = false,
     });
 
-    try ts.expectCellText(0, 0, " ");
-    try ts.expectCellText(1, 0, " ");
-    try ts.expectCellText(2, 0, "あ");
+    try ts.expectCellText(.{ .col = 0, .row = 0 }, " ");
+    try ts.expectCellText(.{ .col = 1, .row = 0 }, " ");
+    try ts.expectCellText(.{ .col = 2, .row = 0 }, "あ");
 }
