@@ -62,7 +62,7 @@ for direct fields and screen-scoped stores.
 From your application's Zig project:
 
 ```sh
-zig fetch --save https://github.com/hiroaqii/chasen/releases/download/chasen-core-v0.2.0/chasen-core-0.2.0.tar.gz
+zig fetch --save https://github.com/hiroaqii/chasen/releases/download/chasen-core-v0.2.1/chasen-core-0.2.1.tar.gz
 ```
 
 Add the dependency to `build.zig`. This complete example builds `src/main.zig`:

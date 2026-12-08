@@ -1,6 +1,6 @@
 .{
     .name = .chasen_graphics,
-    .version = "0.2.0",
+    .version = "0.2.1",
     .fingerprint = 0x5d080e92bab89554, // Changing this has security and trust implications.
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
