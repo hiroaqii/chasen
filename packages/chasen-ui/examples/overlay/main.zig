@@ -65,17 +65,47 @@ const App = struct {
     }
 
     pub fn view(self: *const App, sfc: *chasen.Surface) !void {
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = 0 },
+            "Overlay Example - picker popup",
+            .{ .bold = true },
+        );
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = 1 },
+            if (self.picker_open)
+                "Up/Down or j/k: choose  Enter: apply  Esc: cancel"
+            else
+                "Enter: change theme  Esc: quit",
+            .{ .fg = .gray },
+        );
+
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = 3 },
+            "Settings",
+            .{ .bold = true, .fg = .{ .index = 6 } },
+        );
+        _ = sfc.borrowTextAt(.{ .col = 0, .row = 5 }, "Color Theme:", .{});
+        _ = sfc.borrowTextAt(
+            .{ .col = 15, .row = 5 },
+            items[self.selected_index],
+            .{ .bold = true },
+        );
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = 7 },
+            "The app owns picker state, Enter/Esc behavior, and the selected value.",
+            .{ .dim = true },
+        );
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = 8 },
+            "Overlay only provides the foreground frame and content surface.",
+            .{ .dim = true },
+        );
+
+        if (self.picker_open) self.drawPicker(sfc);
+    }
+
+    fn drawPicker(self: *const App, sfc: *chasen.Surface) void {
         const size = sfc.size();
-        _ = sfc.borrowTextAt(0, 0, "Overlay Example - picker popup", .{ .bold = true });
-        _ = sfc.borrowTextAt(0, 1, if (self.picker_open) "Up/Down or j/k: choose  Enter: apply  Esc: cancel" else "Enter: change theme  Esc: quit", .{ .fg = .gray });
-
-        _ = sfc.borrowTextAt(0, 3, "Settings", .{ .bold = true, .fg = .{ .index = 6 } });
-        _ = sfc.borrowTextAt(0, 5, "Color Theme:", .{});
-        _ = sfc.borrowTextAt(15, 5, items[self.selected_index], .{ .bold = true });
-        _ = sfc.borrowTextAt(0, 7, "The app owns picker state, Enter/Esc behavior, and the selected value.", .{ .dim = true });
-        _ = sfc.borrowTextAt(0, 8, "Overlay only provides the foreground frame and content surface.", .{ .dim = true });
-
-        if (!self.picker_open) return;
 
         var overlay = ui.Overlay.frame(sfc, .{
             .size = .{ .width = @min(size.width, 32), .height = @min(size.height, 10) },
@@ -98,9 +128,21 @@ const App = struct {
             if (row >= content.size().height) break;
             const focused = index == self.focused_index;
             const selected = index == self.selected_index;
-            _ = content.borrowTextAt(0, row, if (focused) "> " else "  ", .{ .bold = focused });
-            _ = content.borrowTextAt(2, row, if (selected) "*" else " ", if (selected) .{ .fg = .{ .index = 6 } } else .{ .fg = .gray });
-            _ = content.borrowTextAt(4, row, item, if (focused) .{ .fg = .{ .index = 6 }, .bold = true } else .{});
+            _ = content.borrowTextAt(
+                .{ .col = 0, .row = row },
+                if (focused) "> " else "  ",
+                .{ .bold = focused },
+            );
+            _ = content.borrowTextAt(
+                .{ .col = 2, .row = row },
+                if (selected) "*" else " ",
+                if (selected) .{ .fg = .{ .index = 6 } } else .{ .fg = .gray },
+            );
+            _ = content.borrowTextAt(
+                .{ .col = 4, .row = row },
+                item,
+                if (focused) .{ .fg = .{ .index = 6 }, .bold = true } else .{},
+            );
         }
     }
 };

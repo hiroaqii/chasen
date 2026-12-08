@@ -106,7 +106,7 @@ pub const FormField = struct {
 
 fn drawText(surface: *chasen.Surface, cursor: *u16, row: u16, text: []const u8, style: chasen.TextStyle, width: u16) void {
     if (text.len == 0 or cursor.* >= width) return;
-    _ = surface.borrowTextAt(cursor.*, row, text, style);
+    _ = surface.borrowTextAt(.{ .col = cursor.*, .row = row }, text, style);
     cursor.* +|= chasen.text.displayWidth(text);
 }
 

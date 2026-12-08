@@ -541,7 +541,7 @@ test "event resize forces render and Renderer keeps view paint trace order" {
             self.evidence.views += 1;
             // Exercise the renderer-owned scratch allocator on both renders.
             const text = try sfc.arena.dupe(u8, "redraw");
-            _ = sfc.borrowTextAt(0, 0, text, .{});
+            _ = sfc.borrowTextAt(.{ .col = 0, .row = 0 }, text, .{});
         }
     };
     var evidence: Evidence = .{};
@@ -584,12 +584,12 @@ test "Renderer preserves sibling and next-row text at wide grapheme boundaries" 
         pub fn view(_: *const @This(), sfc: *Surface) !void {
             sfc.fillAllBorrowed(.{ .char = .{ .grapheme = "#", .width = 1 } });
             var child = sfc.child(.{ .col = 1, .row = 0, .width = 4, .height = 1 });
-            _ = child.borrowTextAt(0, 0, "abcあ", .{});
-            _ = sfc.borrowTextAt(5, 0, "S", .{});
-            _ = sfc.borrowTextAt(0, 1, "N", .{});
-            _ = sfc.borrowTextAt(7, 1, "R", .{});
-            _ = sfc.borrowTextAt(7, 1, "あ", .{});
-            _ = sfc.borrowTextAt(0, 2, "M", .{});
+            _ = child.borrowTextAt(.{ .col = 0, .row = 0 }, "abcあ", .{});
+            _ = sfc.borrowTextAt(.{ .col = 5, .row = 0 }, "S", .{});
+            _ = sfc.borrowTextAt(.{ .col = 0, .row = 1 }, "N", .{});
+            _ = sfc.borrowTextAt(.{ .col = 7, .row = 1 }, "R", .{});
+            _ = sfc.borrowTextAt(.{ .col = 7, .row = 1 }, "あ", .{});
+            _ = sfc.borrowTextAt(.{ .col = 0, .row = 2 }, "M", .{});
 
             var body = sfc.child(.{ .col = 1, .row = 3, .width = 4, .height = 2 });
             var column = body.column(.{});
@@ -597,9 +597,9 @@ test "Renderer preserves sibling and next-row text at wide grapheme boundaries" 
             var edge = sfc.child(.{ .col = 6, .row = 3, .width = 2, .height = 2 });
             var edge_column = edge.column(.{});
             edge_column.borrowText("xあ", .{});
-            _ = sfc.borrowTextAt(5, 3, "S", .{});
-            _ = sfc.borrowTextAt(5, 4, "S", .{});
-            _ = sfc.borrowTextAt(0, 4, "N", .{});
+            _ = sfc.borrowTextAt(.{ .col = 5, .row = 3 }, "S", .{});
+            _ = sfc.borrowTextAt(.{ .col = 5, .row = 4 }, "S", .{});
+            _ = sfc.borrowTextAt(.{ .col = 0, .row = 4 }, "N", .{});
         }
     };
     var env: std.process.Environ.Map = .init(std.testing.allocator);

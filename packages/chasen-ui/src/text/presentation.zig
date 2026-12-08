@@ -387,7 +387,7 @@ pub fn drawAt(surface: *chasen.Surface, col: u16, row: u16, value: Clip, style: 
 
     const materialized = try value.materialize(surface.frameAllocator());
     if (materialized.text().len == 0) return;
-    _ = surface.borrowTextAt(col, row, materialized.text(), style);
+    _ = surface.borrowTextAt(.{ .col = col, .row = row }, materialized.text(), style);
 }
 
 pub const DrawOptions = struct {
@@ -757,7 +757,7 @@ test "current source or marker replacement with LF fails before allocation or Su
     var ts: chasen.testing.TestSurface = undefined;
     try ts.initWithAllocator(6, 1, draw_failing.allocator());
     defer ts.deinit();
-    _ = ts.surface.borrowTextAt(0, 0, "stable", .{});
+    _ = ts.surface.borrowTextAt(.{ .col = 0, .row = 0 }, "stable", .{});
     draw_failing.fail_index = draw_failing.alloc_index;
 
     try std.testing.expectError(
@@ -773,7 +773,7 @@ test "raw drawing rejects source and marker LF before bounds and empty returns" 
     var ts: chasen.testing.TestSurface = undefined;
     try ts.initWithAllocator(6, 1, failing.allocator());
     defer ts.deinit();
-    _ = ts.surface.borrowTextAt(0, 0, "stable", .{});
+    _ = ts.surface.borrowTextAt(.{ .col = 0, .row = 0 }, "stable", .{});
 
     failing.fail_index = failing.alloc_index;
     try std.testing.expectError(error.UnstableTerminalSerialization, drawClippedAt(
@@ -809,10 +809,10 @@ test "drawClippedAt uses frame-owned bytes and preserves style" {
     });
     source[0] = 'z';
 
-    try ts.expectCellText(0, 0, "a");
-    try ts.expectCellText(3, 0, "d");
-    try ts.expectCellText(4, 0, "…");
-    try std.testing.expect(ts.surface.readCell(0, 0).?.style.bold);
+    try ts.expectCellText(.{ .col = 0, .row = 0 }, "a");
+    try ts.expectCellText(.{ .col = 3, .row = 0 }, "d");
+    try ts.expectCellText(.{ .col = 4, .row = 0 }, "…");
+    try std.testing.expect(ts.surface.readCell(.{ .col = 0, .row = 0 }).?.style.bold);
 }
 
 test "drawClippedAt expands TABs and leaves out-of-bounds draws inert" {
@@ -850,7 +850,7 @@ test "draw allocation and admission failures have no Surface effect" {
     var ts: chasen.testing.TestSurface = undefined;
     try ts.initWithAllocator(6, 1, failing.allocator());
     defer ts.deinit();
-    _ = ts.surface.borrowTextAt(0, 0, "stable", .{});
+    _ = ts.surface.borrowTextAt(.{ .col = 0, .row = 0 }, "stable", .{});
 
     const source = try projection.Projection.init("replace", .{ .tab_width = 4 });
     const marker = try projection.Projection.init("…", .{ .tab_width = 4 });

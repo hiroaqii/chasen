@@ -23,7 +23,7 @@ const surface_mod = @import("surface.zig");
 /// try ts.init(20, 4);
 /// defer ts.deinit();
 ///
-/// _ = ts.surface.borrowTextAt(0, 0, "ok", .{});
+/// _ = ts.surface.borrowTextAt(.{ .col = 0, .row = 0 }, "ok", .{});
 /// try ts.expectSnapshot("ok                  \n                    \n                    \n                    ");
 /// ```
 pub const TestSurface = struct {
@@ -89,15 +89,19 @@ pub const TestSurface = struct {
 
     /// Return the grapheme stored at one cell, or a space for an empty/default
     /// cell.
-    pub fn cellText(self: *const TestSurface, col: u16, row: u16) []const u8 {
-        const cell = self.surface.readCell(col, row) orelse return " ";
+    pub fn cellText(self: *const TestSurface, pos: surface_mod.Position) []const u8 {
+        const cell = self.surface.readCell(pos) orelse return " ";
         if (cell.char.grapheme.len == 0) return " ";
         return cell.char.grapheme;
     }
 
     /// Assert that one cell contains `expected`.
-    pub fn expectCellText(self: *const TestSurface, col: u16, row: u16, expected: []const u8) !void {
-        try std.testing.expectEqualStrings(expected, self.cellText(col, row));
+    pub fn expectCellText(
+        self: *const TestSurface,
+        pos: surface_mod.Position,
+        expected: []const u8,
+    ) !void {
+        try std.testing.expectEqualStrings(expected, self.cellText(pos));
     }
 
     /// Create a row-major text snapshot of the current surface contents.
@@ -113,7 +117,7 @@ pub const TestSurface = struct {
         while (row < size.height) : (row += 1) {
             var col: u16 = 0;
             while (col < size.width) : (col += 1) {
-                try out.appendSlice(allocator, self.cellText(col, row));
+                try out.appendSlice(allocator, self.cellText(.{ .col = col, .row = row }));
             }
             if (row + 1 < size.height) {
                 try out.append(allocator, '\n');
@@ -514,10 +518,10 @@ test "TestSurface exposes a drawable headless surface" {
     try ts.init(6, 2);
     defer ts.deinit();
 
-    _ = ts.surface.borrowTextAt(1, 0, "ok", .{});
+    _ = ts.surface.borrowTextAt(.{ .col = 1, .row = 0 }, "ok", .{});
 
-    try ts.expectCellText(1, 0, "o");
-    try ts.expectCellText(2, 0, "k");
+    try ts.expectCellText(.{ .col = 1, .row = 0 }, "o");
+    try ts.expectCellText(.{ .col = 2, .row = 0 }, "k");
     try ts.expectSnapshot(" ok   \n      ");
 }
 
@@ -527,9 +531,93 @@ test "TestSurface snapshot captures child clipping" {
     defer ts.deinit();
 
     var child = ts.surface.child(.{ .col = 1, .row = 0, .width = 3, .height = 1 });
-    _ = child.borrowTextAt(0, 0, "abcd", .{});
+    _ = child.borrowTextAt(.{ .col = 0, .row = 0 }, "abcd", .{});
 
     try ts.expectSnapshot(" abc \n     ");
+}
+
+test "child Surface cell and cursor positions use local columns and rows" {
+    var ts: TestSurface = undefined;
+    try ts.init(9, 7);
+    defer ts.deinit();
+    var child = ts.surface.child(.{ .col = 3, .row = 2, .width = 5, .height = 4 });
+    const pos: surface_mod.Position = .{ .col = 2, .row = 1 };
+
+    // Use the backend to distinguish the target from its local-axis transpose,
+    // even if both public read and write functions were to swap the axes.
+    ts.screen.writeCell(5, 3, .{ .char = .{ .grapheme = "A" }, .style = .{ .bold = true } });
+    ts.screen.writeCell(4, 4, .{ .char = .{ .grapheme = "B" } });
+    const original = child.readCell(pos).?;
+    try std.testing.expectEqualStrings("A", original.char.grapheme);
+    try std.testing.expect(original.style.bold);
+
+    try child.writeCell(pos, .{ .char = .{ .grapheme = "C" }, .style = .{ .reverse = true } });
+    const copied = ts.screen.readCell(5, 3).?;
+    try std.testing.expectEqualStrings("C", copied.char.grapheme);
+    try std.testing.expect(copied.style.reverse);
+    child.writeCellBorrowed(pos, .{ .char = .{ .grapheme = "D" }, .style = .{ .dim = true } });
+    const borrowed = ts.screen.readCell(5, 3).?;
+    try std.testing.expectEqualStrings("D", borrowed.char.grapheme);
+    try std.testing.expect(borrowed.style.dim);
+    try std.testing.expectEqualStrings("B", ts.screen.readCell(4, 4).?.char.grapheme);
+    try ts.expectCellText(.{ .col = 5, .row = 3 }, "D");
+
+    child.showCursor(pos);
+    const cursor: vaxis.Screen.Cursor = .{ .col = 5, .row = 3 };
+    try std.testing.expectEqual(cursor, ts.screen.cursor);
+    try std.testing.expect(ts.screen.cursor_vis);
+
+    // Both locations are on the physical screen but outside the child.
+    child.arena = std.testing.failing_allocator;
+    for ([_]surface_mod.Position{ .{ .col = 5, .row = 1 }, .{ .col = 2, .row = 4 } }) |outside| {
+        try std.testing.expect(child.readCell(outside) == null);
+        try child.writeCell(outside, original);
+        child.writeCellBorrowed(outside, original);
+        try std.testing.expectError(error.OutOfMemory, child.textAt(outside, "x", .{}));
+        try std.testing.expectError(error.OutOfMemory, child.printAt(outside, .{}, "{s}", .{"x"}));
+        child.showCursor(outside);
+        try std.testing.expectEqual(cursor, ts.screen.cursor);
+        try std.testing.expect(ts.screen.cursor_vis);
+    }
+    try std.testing.expectEqualStrings(" ", ts.cellText(.{ .col = 8, .row = 3 }));
+    try std.testing.expectEqualStrings(" ", ts.cellText(.{ .col = 5, .row = 6 }));
+    try std.testing.expectEqualStrings(" ", ts.cellText(.{ .col = 9, .row = 3 }));
+    try ts.expectCellText(.{ .col = 5, .row = 7 }, " ");
+}
+
+test "child Surface text positions preserve the local start and right edge" {
+    var ts: TestSurface = undefined;
+    try ts.init(9, 7);
+    defer ts.deinit();
+    var child = ts.surface.child(.{ .col = 3, .row = 2, .width = 5, .height = 4 });
+    const pos: surface_mod.Position = .{ .col = 2, .row = 1 };
+    const Api = enum { borrowed, copied, formatted };
+    const Case = struct { text: []const u8, clipped: bool, end_col: u16, last_cell: []const u8 };
+    const cases = [_]Case{
+        .{ .text = "abc", .clipped = false, .end_col = 5, .last_cell = "c" },
+        .{ .text = "ab界", .clipped = true, .end_col = 4, .last_cell = "#" },
+    };
+    for ([_]Api{ .borrowed, .copied, .formatted }) |api| {
+        for (cases) |case| {
+            ts.surface.fillAllBorrowed(.{ .char = .{ .grapheme = "#" } });
+            const result = switch (api) {
+                .borrowed => child.borrowTextAt(pos, case.text, .{}),
+                .copied => try child.textAt(pos, case.text, .{}),
+                .formatted => try child.printAt(pos, .{}, "{s}", .{case.text}),
+            };
+            const expected: surface_mod.PrintResult = .{
+                .col = case.end_col,
+                .row = pos.row,
+                .overflow = case.clipped,
+            };
+            try std.testing.expectEqual(expected, result);
+            try std.testing.expectEqualStrings("a", ts.screen.readCell(5, 3).?.char.grapheme);
+            try std.testing.expectEqualStrings("b", ts.screen.readCell(6, 3).?.char.grapheme);
+            const last = ts.screen.readCell(7, 3).?;
+            try std.testing.expectEqualStrings(case.last_cell, last.char.grapheme);
+            try std.testing.expectEqualStrings("#", ts.screen.readCell(8, 3).?.char.grapheme);
+        }
+    }
 }
 
 test "cell draws copy a reused input and share one copy per fill" {
@@ -545,7 +633,7 @@ test "cell draws copy a reused input and share one copy per fill" {
     glyph[0] = 'b';
     try ts.surface.fill(.{ .col = 0, .row = 0, .width = 2, .height = 1 }, cell);
     glyph[0] = 'c';
-    try ts.surface.writeCell(0, 0, cell);
+    try ts.surface.writeCell(.{ .col = 0, .row = 0 }, cell);
     glyph[0] = 'd';
 
     try ts.expectSnapshot("cb\naa");
@@ -553,7 +641,7 @@ test "cell draws copy a reused input and share one copy per fill" {
     try std.testing.expectEqual(3, counter.allocated_bytes);
     for (0..2) |row| {
         for (0..2) |col| {
-            const result = ts.surface.readCell(@intCast(col), @intCast(row)).?;
+            const result = ts.surface.readCell(.{ .col = @intCast(col), .row = @intCast(row) }).?;
             try std.testing.expectEqual(cell.char.width, result.char.width);
             try std.testing.expect(cell.style.eql(result.style));
         }
@@ -563,10 +651,10 @@ test "cell draws copy a reused input and share one copy per fill" {
     try ts.surface.fillAll(background);
     try std.testing.expectEqual(4, counter.allocations);
     try std.testing.expectEqual(4, counter.allocated_bytes);
-    const shared_space = ts.surface.readCell(0, 0).?.char.grapheme.ptr;
+    const shared_space = ts.surface.readCell(.{ .col = 0, .row = 0 }).?.char.grapheme.ptr;
     for (0..2) |row| {
         for (0..2) |col| {
-            const result = ts.surface.readCell(@intCast(col), @intCast(row)).?;
+            const result = ts.surface.readCell(.{ .col = @intCast(col), .row = @intCast(row) }).?;
             try std.testing.expect(background.eql(result));
             try std.testing.expect(result.char.grapheme.ptr == shared_space);
         }
@@ -586,8 +674,8 @@ test "borrowed cell draws allocate nothing and failed copies preserve every cell
     const right: surface_mod.Rect = .{ .col = 1, .row = 0, .width = 1, .height = 2 };
     ts.surface.fillAllBorrowed(background);
     ts.surface.fillBorrowed(right, empty);
-    ts.surface.writeCellBorrowed(1, 1, key);
-    try ts.surface.writeCell(0, 1, empty);
+    ts.surface.writeCellBorrowed(.{ .col = 1, .row = 1 }, key);
+    try ts.surface.writeCell(.{ .col = 0, .row = 1 }, empty);
     try std.testing.expect(!failing.has_induced_failure);
     try std.testing.expectEqual(0, failing.allocations);
 
@@ -596,18 +684,21 @@ test "borrowed cell draws allocate nothing and failed copies preserve every cell
         .char = .{ .grapheme = &glyph, .width = 0 },
         .style = .{ .dim = true },
     };
-    try ts.surface.writeCell(0, 0, previous);
+    try ts.surface.writeCell(.{ .col = 0, .row = 0 }, previous);
     glyph[0] = 'q';
     try std.testing.expectError(error.OutOfMemory, ts.surface.fillAll(key));
     try std.testing.expectError(error.OutOfMemory, ts.surface.fill(right, key));
-    try std.testing.expectError(error.OutOfMemory, ts.surface.writeCell(0, 0, key));
-    const preserved = ts.surface.readCell(0, 0).?;
+    try std.testing.expectError(
+        error.OutOfMemory,
+        ts.surface.writeCell(.{ .col = 0, .row = 0 }, key),
+    );
+    const preserved = ts.surface.readCell(.{ .col = 0, .row = 0 }).?;
     try std.testing.expectEqualStrings("p", preserved.char.grapheme);
     try std.testing.expectEqual(previous.char.width, preserved.char.width);
     try std.testing.expect(previous.style.eql(preserved.style));
-    try std.testing.expect(empty.eql(ts.surface.readCell(1, 0).?));
-    try std.testing.expect(empty.eql(ts.surface.readCell(0, 1).?));
-    try std.testing.expect(key.eql(ts.surface.readCell(1, 1).?));
+    try std.testing.expect(empty.eql(ts.surface.readCell(.{ .col = 1, .row = 0 }).?));
+    try std.testing.expect(empty.eql(ts.surface.readCell(.{ .col = 0, .row = 1 }).?));
+    try std.testing.expect(key.eql(ts.surface.readCell(.{ .col = 1, .row = 1 }).?));
 }
 
 test "cell draws outside the child or current screen are allocation-free no-ops" {
@@ -628,10 +719,10 @@ test "cell draws outside the child or current screen are allocation-free no-ops"
         try child.fill(rect, cell);
         child.fillBorrowed(rect, cell);
     }
-    try child.writeCell(1, 0, cell);
-    child.writeCellBorrowed(0, 1, cell);
-    try child.writeCell(last, 0, cell);
-    child.writeCellBorrowed(0, last, cell);
+    try child.writeCell(.{ .col = 1, .row = 0 }, cell);
+    child.writeCellBorrowed(.{ .col = 0, .row = 1 }, cell);
+    try child.writeCell(.{ .col = last, .row = 0 }, cell);
+    child.writeCellBorrowed(.{ .col = 0, .row = last }, cell);
     try ts.expectSnapshot("  \n  ");
 
     // The window's old (1, 1) origin is now entirely past the physical screen.
@@ -640,18 +731,20 @@ test "cell draws outside the child or current screen are allocation-free no-ops"
     defer smaller.deinit();
     child.bindVaxisScreenForTesting(&smaller.screen);
     const inside_child: surface_mod.Rect = .{ .col = 0, .row = 0, .width = 1, .height = 1 };
-    try child.writeCell(0, 0, cell);
+    try child.writeCell(.{ .col = 0, .row = 0 }, cell);
     try child.fill(inside_child, cell);
     try child.fillAll(cell);
-    child.writeCellBorrowed(0, 0, cell);
+    child.writeCellBorrowed(.{ .col = 0, .row = 0 }, cell);
     child.fillBorrowed(inside_child, cell);
     child.fillAllBorrowed(cell);
-    try smaller.expectCellText(0, 0, " ");
+    try smaller.expectCellText(.{ .col = 0, .row = 0 }, " ");
     try std.testing.expect(!failing.has_induced_failure);
     try std.testing.expectEqual(0, failing.allocations);
 
-    // textAt keeps its existing copy-before-clipping contract.
-    try std.testing.expectError(error.OutOfMemory, child.textAt(1, 1, "x", .{}));
+    // Owned and formatted text still allocate before clipping.
+    const outside: surface_mod.Position = .{ .col = 1, .row = 1 };
+    try std.testing.expectError(error.OutOfMemory, child.textAt(outside, "x", .{}));
+    try std.testing.expectError(error.OutOfMemory, child.printAt(outside, .{}, "{s}", .{"x"}));
 }
 
 test "cell draws with oversized rectangles touch only the visible part of a child" {
@@ -703,8 +796,9 @@ test "cell draws clip a negatively offset window to its parent inside the screen
         .{ .col = 0, .row = 1, .width = 1, .height = 1 },
         .{ .col = 1, .row = 0, .width = 1, .height = 1 },
     }) |outside| {
-        try child.writeCell(outside.col, outside.row, cell);
-        child.writeCellBorrowed(outside.col, outside.row, cell);
+        const pos: surface_mod.Position = .{ .col = outside.col, .row = outside.row };
+        try child.writeCell(pos, cell);
+        child.writeCellBorrowed(pos, cell);
         try child.fill(outside, cell);
         child.fillBorrowed(outside, cell);
     }

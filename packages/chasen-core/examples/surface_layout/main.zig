@@ -41,8 +41,12 @@ const SurfaceLayout = struct {
 
         const size = surface.size();
         if (size.width < 36 or size.height < 12) {
-            _ = surface.borrowTextAt(0, 0, "Surface Layout", .{ .bold = true });
-            _ = surface.borrowTextAt(0, 2, "Please enlarge the terminal.", .{ .fg = .gray });
+            _ = surface.borrowTextAt(.{ .col = 0, .row = 0 }, "Surface Layout", .{ .bold = true });
+            _ = surface.borrowTextAt(
+                .{ .col = 0, .row = 2 },
+                "Please enlarge the terminal.",
+                .{ .fg = .gray },
+            );
             return;
         }
 
@@ -64,21 +68,33 @@ const SurfaceLayout = struct {
         drawRegion(surface, footer, "footer", .{ .index = 8 });
 
         var header_surface = surface.child(header);
-        _ = header_surface.borrowTextAt(1, 1, "Surface Layout", .{ .bold = true });
+        _ = header_surface.borrowTextAt(
+            .{ .col = 1, .row = 1 },
+            "Surface Layout",
+            .{ .bold = true },
+        );
 
         var sidebar_surface = surface.child(sidebar);
-        _ = sidebar_surface.borrowTextAt(1, 1, "Menu", .{ .bold = true });
-        _ = sidebar_surface.borrowTextAt(1, 3, "- Home", .{});
-        _ = sidebar_surface.borrowTextAt(1, 4, "- Settings", .{});
-        _ = sidebar_surface.borrowTextAt(1, 5, "- Help", .{});
+        _ = sidebar_surface.borrowTextAt(.{ .col = 1, .row = 1 }, "Menu", .{ .bold = true });
+        _ = sidebar_surface.borrowTextAt(.{ .col = 1, .row = 3 }, "- Home", .{});
+        _ = sidebar_surface.borrowTextAt(.{ .col = 1, .row = 4 }, "- Settings", .{});
+        _ = sidebar_surface.borrowTextAt(.{ .col = 1, .row = 5 }, "- Help", .{});
 
         var content_surface = surface.child(content);
-        _ = content_surface.borrowTextAt(1, 1, "Content", .{ .bold = true });
-        _ = content_surface.borrowTextAt(1, 3, "This text is drawn at child-local (1, 3).", .{});
-        _ = content_surface.borrowTextAt(1, 5, "Long text is clipped by the content Rect instead of leaking into other regions.", .{ .fg = .gray });
+        _ = content_surface.borrowTextAt(.{ .col = 1, .row = 1 }, "Content", .{ .bold = true });
+        _ = content_surface.borrowTextAt(
+            .{ .col = 1, .row = 3 },
+            "This text is drawn at child-local (1, 3).",
+            .{},
+        );
+        _ = content_surface.borrowTextAt(
+            .{ .col = 1, .row = 5 },
+            "Long text is clipped by the content Rect instead of leaking into other regions.",
+            .{ .fg = .gray },
+        );
 
         var footer_surface = surface.child(footer);
-        _ = footer_surface.borrowTextAt(1, 0, "q: quit", .{ .fg = .gray });
+        _ = footer_surface.borrowTextAt(.{ .col = 1, .row = 0 }, "q: quit", .{ .fg = .gray });
     }
 };
 
@@ -89,7 +105,11 @@ fn drawRegion(surface: *chasen.Surface, rect: chasen.Rect, label: []const u8, co
     });
 
     var child = surface.child(rect);
-    _ = child.borrowTextAt(1, 0, label, .{ .fg = .{ .index = 0 }, .bold = true });
+    _ = child.borrowTextAt(
+        .{ .col = 1, .row = 0 },
+        label,
+        .{ .fg = .{ .index = 0 }, .bold = true },
+    );
 }
 
 pub fn main(init: std.process.Init) !void {

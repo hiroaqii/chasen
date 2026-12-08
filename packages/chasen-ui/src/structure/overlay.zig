@@ -174,7 +174,7 @@ test "Overlay frame clears and draws panel chrome" {
     defer ts.deinit();
 
     var surface = ts.surface;
-    _ = surface.borrowTextAt(0, 0, "background", .{});
+    _ = surface.borrowTextAt(.{ .col = 0, .row = 0 }, "background", .{});
 
     const frame_value = Overlay.frame(&surface, .{
         .size = .{ .width = 8, .height = 6 },
@@ -182,7 +182,7 @@ test "Overlay frame clears and draws panel chrome" {
     }).?;
     frame_value.view();
 
-    try ts.expectCellText(2, 0, "+");
-    try ts.expectCellText(3, 0, " ");
-    try ts.expectCellText(4, 0, "O");
+    try ts.expectCellText(.{ .col = 2, .row = 0 }, "+");
+    try ts.expectCellText(.{ .col = 3, .row = 0 }, " ");
+    try ts.expectCellText(.{ .col = 4, .row = 0 }, "O");
 }

@@ -131,8 +131,8 @@ pub const Tabs = struct {
         if (width == 0) return;
 
         if (self.empty()) {
-            _ = surface.borrowTextAt(0, 0, opts.empty_label, opts.empty_style);
-            if (opts.show_cursor) surface.showCursor(0, 0);
+            _ = surface.borrowTextAt(.{ .col = 0, .row = 0 }, opts.empty_label, opts.empty_style);
+            if (opts.show_cursor) surface.showCursor(.{ .col = 0, .row = 0 });
             return;
         }
 
@@ -146,17 +146,29 @@ pub const Tabs = struct {
             const active = self.activeIndex() == i;
             if (focused) focused_col = @min(col + 1, width - 1);
 
-            _ = surface.borrowTextAt(col, 0, opts.left_marker, opts.marker_style);
+            _ = surface.borrowTextAt(
+                .{ .col = col, .row = 0 },
+                opts.left_marker,
+                opts.marker_style,
+            );
             if (tab_width > 1) {
-                _ = surface.borrowTextAt(col + 1, 0, item, nav_util.fourStateStyle(.{
-                    .normal = opts.item_style,
-                    .focused = opts.focused_style,
-                    .selected = opts.active_style,
-                    .focused_selected = opts.focused_active_style,
-                }, focused, active));
+                _ = surface.borrowTextAt(
+                    .{ .col = col + 1, .row = 0 },
+                    item,
+                    nav_util.fourStateStyle(.{
+                        .normal = opts.item_style,
+                        .focused = opts.focused_style,
+                        .selected = opts.active_style,
+                        .focused_selected = opts.focused_active_style,
+                    }, focused, active),
+                );
             }
             if (tab_width > 2) {
-                _ = surface.borrowTextAt(col + tab_width - 1, 0, opts.right_marker, opts.marker_style);
+                _ = surface.borrowTextAt(
+                    .{ .col = col + tab_width - 1, .row = 0 },
+                    opts.right_marker,
+                    opts.marker_style,
+                );
             }
 
             col += tab_width;
@@ -165,7 +177,7 @@ pub const Tabs = struct {
         }
 
         if (opts.show_cursor) {
-            if (focused_col) |cursor_col| surface.showCursor(cursor_col, 0);
+            if (focused_col) |cursor_col| surface.showCursor(.{ .col = cursor_col, .row = 0 });
         }
     }
 };
@@ -280,5 +292,5 @@ test "Tabs view handles maximum-width label" {
 
     tabs.view(&ts.surface, .{});
 
-    try ts.expectCellText(0, 0, " ");
+    try ts.expectCellText(.{ .col = 0, .row = 0 }, " ");
 }

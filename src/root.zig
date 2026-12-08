@@ -19,6 +19,7 @@ pub const Cell = core.Cell;
 pub const CellChar = core.CellChar;
 pub const CursorShape = core.CursorShape;
 pub const Size = core.Size;
+pub const Position = core.Position;
 pub const Rect = core.Rect;
 pub const PrintResult = core.PrintResult;
 pub const terminal_image = core.terminal_image;
@@ -92,7 +93,7 @@ test "a UI component draws into the application surface" {
     defer fixture.deinit();
     const label = ui.Label.init(.{ .text = "Zig" });
     label.view(&fixture.surface, .{});
-    try fixture.expectCellText(2, 0, "g");
+    try fixture.expectCellText(.{ .col = 2, .row = 0 }, "g");
 }
 
 test "the application package exposes its runtime and companion modules" {
@@ -100,6 +101,8 @@ test "the application package exposes its runtime and companion modules" {
     inline for (comptime std.meta.declarations(core)) |name| {
         try std.testing.expect(@hasDecl(@This(), name));
     }
+    try std.testing.expect(Position == core.Position and Position == surface.Position);
+    try std.testing.expect(Position == ui.MessageBlock.Point);
     try std.testing.expectEqual(@as(f32, 0.5), anim.progress(1, 2));
     try std.testing.expectEqualStrings("⠁", graphics.braille.glyph(1));
     _ = ui_graphics.LoadingIndicator;

@@ -71,13 +71,25 @@ const App = struct {
     pub fn view(self: *const App, sfc: *chasen.Surface) !void {
         // Keep keyboard focus separate from the selected radio marker.
         sfc.hideCursor();
-        _ = sfc.borrowTextAt(0, 0, "Radio Example", .{ .bold = true });
-        _ = sfc.borrowTextAt(0, 1, "Up/Down: move  Space/Enter: select  Esc: quit", .{ .fg = .gray });
-        _ = sfc.borrowTextAt(0, 2, "1: circle  2: ring  3: diamond", .{ .fg = .gray });
+        _ = sfc.borrowTextAt(.{ .col = 0, .row = 0 }, "Radio Example", .{ .bold = true });
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = 1 },
+            "Up/Down: move  Space/Enter: select  Esc: quit",
+            .{ .fg = .gray },
+        );
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = 2 },
+            "1: circle  2: ring  3: diamond",
+            .{ .fg = .gray },
+        );
 
         for (&self.radios, 0..) |*radio, i| {
             const row: u16 = @intCast(4 + i);
-            _ = sfc.borrowTextAt(0, row, if (self.focus.isFocused(i)) ">" else " ", .{ .bold = true });
+            _ = sfc.borrowTextAt(
+                .{ .col = 0, .row = row },
+                if (self.focus.isFocused(i)) ">" else " ",
+                .{ .bold = true },
+            );
             var radio_area = sfc.child(.{ .col = 2, .row = row, .width = 40, .height = 1 });
             radio.view(&radio_area, .{
                 .marker = self.marker,
@@ -85,10 +97,10 @@ const App = struct {
             });
         }
 
-        _ = sfc.borrowTextAt(0, 8, "Selected:", .{ .fg = .gray });
+        _ = sfc.borrowTextAt(.{ .col = 0, .row = 8 }, "Selected:", .{ .fg = .gray });
         for (self.radios) |radio| {
             if (radio.selected()) {
-                _ = sfc.borrowTextAt(10, 8, radio.label, .{});
+                _ = sfc.borrowTextAt(.{ .col = 10, .row = 8 }, radio.label, .{});
                 break;
             }
         }

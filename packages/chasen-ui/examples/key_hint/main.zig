@@ -16,8 +16,12 @@ const KeyHintExample = struct {
         _ = self;
         sfc.clearAll();
 
-        _ = sfc.borrowTextAt(0, 0, "Key Hint Example", .{ .bold = true });
-        _ = sfc.borrowTextAt(0, 2, "One-line hints use item-boundary ellipsis when they do not fit:", .{});
+        _ = sfc.borrowTextAt(.{ .col = 0, .row = 0 }, "Key Hint Example", .{ .bold = true });
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = 2 },
+            "One-line hints use item-boundary ellipsis when they do not fit:",
+            .{},
+        );
 
         _ = try ui.key_hint.draw(sfc, 0, 4, &.{
             ui.key_hint.item("Up/Down/j/k", "move"),
@@ -29,7 +33,11 @@ const KeyHintExample = struct {
             .key_style = .{ .bold = true },
         });
 
-        _ = sfc.borrowTextAt(0, 7, "Two-line hints wrap at item boundaries:", .{});
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = 7 },
+            "Two-line hints wrap at item boundaries:",
+            .{},
+        );
 
         _ = try ui.key_hint.draw(sfc, 0, 9, &.{
             ui.key_hint.item("Up/Down/j/k", "move"),
@@ -45,7 +53,7 @@ const KeyHintExample = struct {
             .overflow = .wrap,
         });
 
-        _ = sfc.borrowTextAt(0, 13, "q: quit", .{ .fg = .gray });
+        _ = sfc.borrowTextAt(.{ .col = 0, .row = 13 }, "q: quit", .{ .fg = .gray });
     }
 
     pub fn handleEvent(self: *const KeyHintExample, event: chasen.Event) ?Msg {

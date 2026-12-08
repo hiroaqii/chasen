@@ -255,7 +255,7 @@ fn drawTitle(surface: *chasen.Surface, width: u16, opts: Panel.ViewOptions) void
         .width = max_width,
         .height = 1,
     });
-    _ = title_surface.borrowTextAt(0, 0, opts.title, opts.title_style);
+    _ = title_surface.borrowTextAt(.{ .col = 0, .row = 0 }, opts.title, opts.title_style);
 
     const title_width = @min(chasen.text.displayWidth(opts.title), max_width);
     const after_title = start + title_width;
@@ -265,7 +265,7 @@ fn drawTitle(surface: *chasen.Surface, width: u16, opts: Panel.ViewOptions) void
 }
 
 fn drawText(surface: *chasen.Surface, col: u16, row: u16, text: []const u8, style: chasen.TextStyle) void {
-    _ = surface.borrowTextAt(col, row, text, style);
+    _ = surface.borrowTextAt(.{ .col = col, .row = row }, text, style);
 }
 
 test "Panel initializes from options" {
@@ -346,6 +346,6 @@ test "Panel view handles maximum title gap" {
         .title_gap = std.math.maxInt(u16),
     });
 
-    try ts.expectCellText(0, 0, "+");
-    try ts.expectCellText(3, 0, "+");
+    try ts.expectCellText(.{ .col = 0, .row = 0 }, "+");
+    try ts.expectCellText(.{ .col = 3, .row = 0 }, "+");
 }

@@ -117,8 +117,8 @@ pub const TextInput = struct {
         surface: *chasen.Surface,
     ) !void {
         _ = state;
-        _ = try surface.textAt(0, 0, opts.value, .{});
-        if (opts.focused) surface.showCursor(0, 0);
+        _ = try surface.textAt(.{ .col = 0, .row = 0 }, opts.value, .{});
+        if (opts.focused) surface.showCursor(.{ .col = 0, .row = 0 });
     }
 };
 ```
@@ -279,15 +279,16 @@ For introductory drawing examples and text lifetimes, see [Surface Drawing](SURF
 API sketch (handle errors and return values at the call site):
 
 ```zig
+const pos: chasen.Position = .{ .col = col, .row = row };
 _ = surface.size();
 _ = surface.frameAllocator();
-try surface.writeCell(col, row, cell);
-surface.writeCellBorrowed(col, row, cell);
-_ = surface.readCell(col, row);
+try surface.writeCell(pos, cell);
+surface.writeCellBorrowed(pos, cell);
+_ = surface.readCell(pos);
 const frame_text = try surface.copyText(text);
-_ = surface.borrowTextAt(col, row, frame_text, style);
-_ = try surface.textAt(col, row, text, style);
-_ = try surface.printAt(col, row, style, "value: {d}", .{value});
+_ = surface.borrowTextAt(pos, frame_text, style);
+_ = try surface.textAt(pos, text, style);
+_ = try surface.printAt(pos, style, "value: {d}", .{value});
 _ = surface.displayWidth(text);
 try surface.fill(rect, cell);
 try surface.fillAll(cell);
@@ -296,7 +297,7 @@ surface.fillAllBorrowed(cell);
 surface.clear(rect);
 _ = surface.child(rect);
 surface.scroll(rect, rows);
-surface.showCursor(col, row);
+surface.showCursor(pos);
 surface.hideCursor();
 surface.setCursorShape(shape);
 ```
@@ -326,7 +327,7 @@ surface that contains terminal images, redraw the images afterward.
 Use `child(rect)` for clipping and nested layout. A child surface is clipped to
 the requested rectangle, clamped to the parent bounds, and shares the same frame
 allocator as its parent. Coordinates passed to drawing APIs on a child are local
-to that child. For example, `child.textAt(0, 0, ...)` draws at the top-left
+to that child. For example, `child.textAt(.{ .col = 0, .row = 0 }, ...)` draws at the top-left
 of the child rectangle, not the top-left of the root surface.
 
 `borrowTextAt`, `textAt`, and `printAt` draw one unwrapped line and rely on
@@ -336,7 +337,7 @@ component-local viewports such as panels, table cells, text fields, and scroll
 windows.
 
 `showCursor` also uses coordinates relative to the surface it is called on.
-Calling `child.showCursor(4, 2)` places the terminal cursor inside the child at
+Calling `child.showCursor(.{ .col = 4, .row = 2 })` places the terminal cursor inside the child at
 local column 4, local row 2. This keeps input components from needing to convert
 local cursor positions back to root-surface coordinates.
 
@@ -348,7 +349,7 @@ text. When a component draws borrowed text in a `void` callback, prepare a
 frame-owned slice in the caller with `Surface.copyText`:
 
 ```zig
-_ = try surface.printAt(0, 0, .{}, "count: {d}", .{count});
+_ = try surface.printAt(.{ .col = 0, .row = 0 }, .{}, "count: {d}", .{count});
 
 const title = try surface.copyText(dynamic_title);
 panel.view(surface, .{ .title = title });
@@ -380,7 +381,7 @@ The stable style surface currently includes:
 Example:
 
 ```zig
-_ = surface.borrowTextAt(0, 0, "warning", .{
+_ = surface.borrowTextAt(.{ .col = 0, .row = 0 }, "warning", .{
     .bold = true,
     .underline = .single,
     .underline_color = .{ .index = 3 },
@@ -408,7 +409,7 @@ defer ts.deinit();
 
 myComponent.view(&ts.surface, .{});
 
-try ts.expectCellText(0, 0, "t");
+try ts.expectCellText(.{ .col = 0, .row = 0 }, "t");
 try ts.expectSnapshot("title \nbody  \nfooter");
 ```
 

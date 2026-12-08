@@ -148,13 +148,17 @@ pub const TextInput = struct {
 
         const visible = self.visibleLine(width);
         if (self.value.items.len == 0 and self.placeholder.len > 0) {
-            _ = surface.borrowTextAt(0, 0, self.placeholder, opts.placeholder_style);
+            _ = surface.borrowTextAt(
+                .{ .col = 0, .row = 0 },
+                self.placeholder,
+                opts.placeholder_style,
+            );
         } else {
-            _ = surface.borrowTextAt(0, 0, visible.text, opts.style);
+            _ = surface.borrowTextAt(.{ .col = 0, .row = 0 }, visible.text, opts.style);
         }
 
         if (opts.show_cursor) {
-            surface.showCursor(visible.cursor_col, 0);
+            surface.showCursor(.{ .col = visible.cursor_col, .row = 0 });
         }
     }
 
@@ -313,17 +317,17 @@ test "TextInput view scrolls whole graphemes and keeps the cursor on screen" {
 
     input.cursor = std.math.maxInt(usize);
     input.view(&ts.surface, .{});
-    try ts.expectCellText(0, 0, "👩‍🚀");
-    try ts.expectCellText(2, 0, "z");
+    try ts.expectCellText(.{ .col = 0, .row = 0 }, "👩‍🚀");
+    try ts.expectCellText(.{ .col = 2, .row = 0 }, "z");
     try std.testing.expectEqual(3, ts.screen.cursor.col);
     try std.testing.expectEqual(std.math.maxInt(usize), input.cursor);
 
     input.cursor = "a界e".len;
     ts.screen.clear();
     input.view(&ts.surface, .{});
-    try ts.expectCellText(0, 0, "a");
-    try ts.expectCellText(1, 0, "界");
-    try ts.expectCellText(3, 0, "e\u{301}");
+    try ts.expectCellText(.{ .col = 0, .row = 0 }, "a");
+    try ts.expectCellText(.{ .col = 1, .row = 0 }, "界");
+    try ts.expectCellText(.{ .col = 3, .row = 0 }, "e\u{301}");
     try std.testing.expectEqual(3, ts.screen.cursor.col);
     try std.testing.expectEqual("a界e".len, input.cursor);
 
@@ -331,8 +335,8 @@ test "TextInput view scrolls whole graphemes and keeps the cursor on screen" {
     ts.screen.clear();
     ts.surface.hideCursor();
     input.view(&ts.surface, .{ .show_cursor = false });
-    try ts.expectCellText(0, 0, "界");
-    try ts.expectCellText(2, 0, "e\u{301}");
+    try ts.expectCellText(.{ .col = 0, .row = 0 }, "界");
+    try ts.expectCellText(.{ .col = 2, .row = 0 }, "e\u{301}");
     try std.testing.expect(!ts.screen.cursor_vis);
 }
 

@@ -201,7 +201,7 @@ pub const ColumnList = struct {
             const focused = global_index == focused_index;
             const selected = opts.selected_index != null and opts.selected_index.? == global_index;
             const marker = if (focused) opts.focused_marker else opts.marker;
-            _ = surface.borrowTextAt(0, row, marker, opts.marker_style);
+            _ = surface.borrowTextAt(.{ .col = 0, .row = row }, marker, opts.marker_style);
 
             const base_style = nav_util.fourStateStyle(.{
                 .normal = opts.row_style,
@@ -214,7 +214,9 @@ pub const ColumnList = struct {
 
         if (opts.show_cursor and focused_index >= range.start and focused_index < range.end) {
             const cursor_row: u16 = header_height + @as(u16, @intCast(focused_index - range.start));
-            if (cursor_row < size.height) surface.showCursor(@min(body_col, size.width - 1), cursor_row);
+            if (cursor_row < size.height) {
+                surface.showCursor(.{ .col = @min(body_col, size.width - 1), .row = cursor_row });
+            }
         }
     }
 };
@@ -336,7 +338,11 @@ fn drawTextInCell(
 
     drawText(surface, col, row, clipped.prefix, style, focused, opts);
     if (clipped.marker.len > 0) {
-        _ = surface.borrowTextAt(col +| chasen.text.displayWidth(clipped.prefix), row, clipped.marker, style);
+        _ = surface.borrowTextAt(
+            .{ .col = col +| chasen.text.displayWidth(clipped.prefix), .row = row },
+            clipped.marker,
+            style,
+        );
     }
 }
 
@@ -355,7 +361,7 @@ fn drawText(
             return;
         }
     }
-    _ = surface.borrowTextAt(col, row, text, style);
+    _ = surface.borrowTextAt(.{ .col = col, .row = row }, text, style);
 }
 
 fn applyPatch(base: chasen.TextStyle, patch: ColumnList.StylePatch) chasen.TextStyle {
@@ -417,8 +423,8 @@ test "ColumnList renders fixed and flex columns" {
 
     list.view(&ts.surface, .{ .show_cursor = false });
 
-    try ts.expectCellText(2, 0, "N");
-    try ts.expectCellText(13, 0, "7");
+    try ts.expectCellText(.{ .col = 2, .row = 0 }, "N");
+    try ts.expectCellText(.{ .col = 13, .row = 0 }, "7");
 }
 
 test "ColumnList visible range accounts for header height" {
@@ -440,10 +446,10 @@ test "ColumnList visible range accounts for header height" {
 
     list.view(&ts.surface, .{ .show_header = true, .show_cursor = false });
 
-    try ts.expectCellText(2, 0, "N");
-    try ts.expectCellText(2, 1, "G");
-    try ts.expectCellText(0, 2, ">");
-    try ts.expectCellText(2, 2, "D");
+    try ts.expectCellText(.{ .col = 2, .row = 0 }, "N");
+    try ts.expectCellText(.{ .col = 2, .row = 1 }, "G");
+    try ts.expectCellText(.{ .col = 0, .row = 2 }, ">");
+    try ts.expectCellText(.{ .col = 2, .row = 2 }, "D");
 }
 
 test "ColumnList merges row style with column and cell patches" {
@@ -465,7 +471,7 @@ test "ColumnList merges row style with column and cell patches" {
 
     list.view(&ts.surface, .{ .focused_style = .{ .bold = true }, .show_cursor = false });
 
-    const cell = ts.surface.readCell(8, 0).?;
+    const cell = ts.surface.readCell(.{ .col = 8, .row = 0 }).?;
     try std.testing.expect(cell.style.bold);
     try std.testing.expect(cell.style.dim);
     try std.testing.expect(cell.style.fg.eql(accent));
@@ -483,9 +489,9 @@ test "ColumnList truncates cells without allocation" {
 
     list.view(&ts.surface, .{ .show_cursor = false });
 
-    try ts.expectCellText(2, 0, "a");
-    try ts.expectCellText(4, 0, "c");
-    try ts.expectCellText(5, 0, "…");
+    try ts.expectCellText(.{ .col = 2, .row = 0 }, "a");
+    try ts.expectCellText(.{ .col = 4, .row = 0 }, "c");
+    try ts.expectCellText(.{ .col = 5, .row = 0 }, "…");
 }
 
 test "ColumnList falls back to plain clipping when truncate marker cannot fit" {
@@ -500,8 +506,8 @@ test "ColumnList falls back to plain clipping when truncate marker cannot fit" {
 
     list.view(&ts.surface, .{ .show_cursor = false, .truncate_marker = "xx" });
 
-    try ts.expectCellText(2, 0, "a");
-    try std.testing.expect(ts.surface.readCell(3, 0).?.isBlank());
+    try ts.expectCellText(.{ .col = 2, .row = 0 }, "a");
+    try std.testing.expect(ts.surface.readCell(.{ .col = 3, .row = 0 }).?.isBlank());
 }
 
 test "ColumnList drawTextInCell handles saturated target columns" {
@@ -511,7 +517,7 @@ test "ColumnList drawTextInCell handles saturated target columns" {
 
     drawTextInCell(&ts.surface, std.math.maxInt(u16) - 2, 0, 4, "abcdef", .left, .{}, false, .{});
 
-    try ts.expectCellText(0, 0, " ");
+    try ts.expectCellText(.{ .col = 0, .row = 0 }, " ");
 }
 
 test "ColumnList ignores columns beyond max_columns" {
@@ -526,7 +532,7 @@ test "ColumnList ignores columns beyond max_columns" {
 
     list.view(&ts.surface, .{ .column_gap = 0, .show_cursor = false });
 
-    const ignored_cell = ts.surface.readCell(34, 0);
+    const ignored_cell = ts.surface.readCell(.{ .col = 34, .row = 0 });
     try std.testing.expect(ignored_cell == null or ignored_cell.?.isBlank());
 }
 

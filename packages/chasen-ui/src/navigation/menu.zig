@@ -123,7 +123,7 @@ pub const Menu = struct {
             const marker = if (focused) opts.focused_marker else opts.marker;
             const label_style = if (focused) opts.focused_style else opts.item_style;
 
-            _ = surface.borrowTextAt(0, row, marker, opts.marker_style);
+            _ = surface.borrowTextAt(.{ .col = 0, .row = row }, marker, opts.marker_style);
             if (width > 2) {
                 const label_col: u16 = 2;
                 const label_limit = if (item.shortcut != null and opts.shortcut_col > label_col)
@@ -134,14 +134,18 @@ pub const Menu = struct {
             }
             if (item.shortcut) |shortcut| {
                 if (opts.shortcut_col < width) {
-                    _ = surface.borrowTextAt(opts.shortcut_col, row, shortcut, opts.shortcut_style);
+                    _ = surface.borrowTextAt(
+                        .{ .col = opts.shortcut_col, .row = row },
+                        shortcut,
+                        opts.shortcut_style,
+                    );
                 }
             }
         }
 
         if (opts.show_cursor and self.items.len > 0 and self.focusedIndex() < visible_count) {
             const cursor_row: u16 = @intCast(self.focusedIndex());
-            surface.showCursor(@min(@as(u16, 2), width - 1), cursor_row);
+            surface.showCursor(.{ .col = @min(@as(u16, 2), width - 1), .row = cursor_row });
         }
     }
 };
@@ -160,7 +164,7 @@ fn drawClippedLabel(surface: *chasen.Surface, col: u16, row: u16, max_col: u16, 
     if (label.len == 0 or col >= max_col) return;
     const clipped = chasen.text.clipToWidth(label, max_col - col);
     if (clipped.len == 0) return;
-    _ = surface.borrowTextAt(col, row, clipped, style);
+    _ = surface.borrowTextAt(.{ .col = col, .row = row }, clipped, style);
 }
 
 test "Menu initializes with borrowed items and focus at first item" {
@@ -214,9 +218,9 @@ test "Menu clips labels before shortcut column" {
 
     menu.view(&ts.surface, .{ .shortcut_col = 6, .show_cursor = false });
 
-    try ts.expectCellText(2, 0, "a");
-    try ts.expectCellText(5, 0, "d");
-    try ts.expectCellText(6, 0, "x");
+    try ts.expectCellText(.{ .col = 2, .row = 0 }, "a");
+    try ts.expectCellText(.{ .col = 5, .row = 0 }, "d");
+    try ts.expectCellText(.{ .col = 6, .row = 0 }, "x");
 }
 
 test "Menu maps keyboard events to messages" {

@@ -33,29 +33,29 @@ const SurfaceBasics = struct {
         _ = self;
         sfc.clearAll();
 
-        _ = sfc.borrowTextAt(0, 0, "Surface Basics", .{ .bold = true });
-        _ = sfc.borrowTextAt(0, 1, "q: quit", .{ .fg = .gray });
+        _ = sfc.borrowTextAt(.{ .col = 0, .row = 0 }, "Surface Basics", .{ .bold = true });
+        _ = sfc.borrowTextAt(.{ .col = 0, .row = 1 }, "q: quit", .{ .fg = .gray });
 
         // A string literal stays valid and unchanged through terminal rendering.
         // Model buffers must also keep their bytes unchanged after view returns,
         // until rendering finishes. Use textAt to reuse a buffer sooner.
-        _ = sfc.borrowTextAt(0, 3, "borrowTextAt: borrowed static text", .{});
+        _ = sfc.borrowTextAt(.{ .col = 0, .row = 3 }, "borrowTextAt: borrowed static text", .{});
 
         // Formatted text created during view should use printAt. It stores the
         // formatted bytes in the frame allocator before drawing.
-        _ = try sfc.printAt(0, 4, .{}, "printAt: frame-owned number {d}", .{42});
+        _ = try sfc.printAt(.{ .col = 0, .row = 4 }, .{}, "printAt: frame-owned number {d}", .{42});
 
         // If a temporary string must be passed through a borrowed API or view
         // option, copy it into the frame allocator first.
         var tmp: [64]u8 = undefined;
         const temp_title = try std.fmt.bufPrint(&tmp, "copyText: {s}", .{"safe option text"});
         const copied_title = try sfc.copyText(temp_title);
-        drawBorrowedLabel(sfc, 0, 5, copied_title);
+        drawBorrowedLabel(sfc, .{ .col = 0, .row = 5 }, copied_title);
 
         // The title is frame-owned, so we can now reuse tmp. textAt also
         // copies its input before returning.
         const next_label = try std.fmt.bufPrint(&tmp, "textAt: {s}", .{"reused stack buffer"});
-        _ = try sfc.textAt(0, 6, next_label, .{});
+        _ = try sfc.textAt(.{ .col = 0, .row = 6 }, next_label, .{});
 
         const panel = chasen.Rect{ .col = 0, .row = 8, .width = 30, .height = 6 };
         sfc.fillBorrowed(panel, .{ .char = .{ .grapheme = ".", .width = 1 }, .style = .{ .dim = true } });
@@ -69,19 +69,27 @@ const SurfaceBasics = struct {
 
         // Child coordinates are local to the child rectangle. This text is
         // clipped by the child width; it does not draw over the parent.
-        _ = child.borrowTextAt(0, 0, "child surface clips this long line", .{ .fg = .{ .index = 6 } });
-        _ = child.borrowTextAt(0, 1, "local row 1", .{});
+        _ = child.borrowTextAt(
+            .{ .col = 0, .row = 0 },
+            "child surface clips this long line",
+            .{ .fg = .{ .index = 6 } },
+        );
+        _ = child.borrowTextAt(.{ .col = 0, .row = 1 }, "local row 1", .{});
 
         // showCursor also uses local child coordinates. This places the
         // terminal cursor at parent (panel.col + 2 + 4, panel.row + 1 + 2).
-        child.showCursor(4, 2);
+        child.showCursor(.{ .col = 4, .row = 2 });
 
-        _ = sfc.borrowTextAt(0, 15, "child.showCursor(4, 2) is relative to the child", .{ .dim = true });
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = 15 },
+            "Cursor at child column 4, row 2",
+            .{ .dim = true },
+        );
     }
 };
 
-fn drawBorrowedLabel(surface: *chasen.Surface, col: u16, row: u16, label: []const u8) void {
-    _ = surface.borrowTextAt(col, row, label, .{ .fg = .{ .index = 2 } });
+fn drawBorrowedLabel(surface: *chasen.Surface, pos: chasen.Position, label: []const u8) void {
+    _ = surface.borrowTextAt(pos, label, .{ .fg = .{ .index = 2 } });
 }
 
 pub fn main(init: std.process.Init) !void {

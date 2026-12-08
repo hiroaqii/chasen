@@ -11,14 +11,16 @@ placements.
 The root `Surface` covers the whole terminal screen. A child surface covers a
 smaller clipped rectangle inside its parent.
 
+`chasen.Position` identifies a cell relative to that surface. Its two fields,
+`col: u16` and `row: u16`, are required. Column 0 is the left edge and row 0
+is the top edge. For a child surface, count from the child's own top-left cell.
+
 ```zig
 pub fn view(self: *const App, surface: *chasen.Surface) !void {
     _ = self;
     surface.clearAll();
 
-    // Coordinates are cell-based: (0, 0) is the top-left cell.
-    // The first argument is the column, and the second is the row.
-    _ = surface.borrowTextAt(0, 0, "Hello", .{ .bold = true });
+    _ = surface.borrowTextAt(.{ .col = 0, .row = 0 }, "Hello", .{ .bold = true });
 }
 ```
 
@@ -68,8 +70,8 @@ succeeds, you can overwrite or free your buffer. Use `printAt` or `Column.print`
 to format directly into that arena.
 
 ```zig
-_ = try surface.textAt(0, 0, dynamic_label, .{});
-_ = try surface.printAt(0, 1, .{}, "count: {d}", .{count});
+_ = try surface.textAt(.{ .col = 0, .row = 0 }, dynamic_label, .{});
+_ = try surface.printAt(.{ .col = 0, .row = 1 }, .{}, "count: {d}", .{count});
 ```
 
 Use `borrowTextAt` or `Column.borrowText` when the bytes stay valid and
@@ -80,7 +82,7 @@ contract. A stack buffer local to `view` expires too soon. With a headless
 retained slice that references it.
 
 ```zig
-_ = surface.borrowTextAt(0, 0, "static label", .{});
+_ = surface.borrowTextAt(.{ .col = 0, .row = 0 }, "static label", .{});
 ```
 
 If temporary input must pass through a drawing callback that returns `void`,
@@ -107,7 +109,7 @@ without allocating. An empty grapheme at a valid position still writes the
 cell's width and style.
 
 ```zig
-try surface.writeCell(col, row, cell);
+try surface.writeCell(.{ .col = col, .row = row }, cell);
 surface.fillBorrowed(rect, .{ .style = background_style }); // Default grapheme is a static space.
 ```
 
@@ -117,16 +119,20 @@ return `void`. For a same-frame style change, the grapheme returned by
 `readCell` can be written back under its original lifetime contract:
 
 ```zig
-if (surface.readCell(col, row)) |original| {
+const pos: chasen.Position = .{ .col = col, .row = row };
+if (surface.readCell(pos)) |original| {
     var selected = original;
     selected.style.bold = true;
-    surface.writeCellBorrowed(col, row, selected);
+    surface.writeCellBorrowed(pos, selected);
 }
 ```
 
 When migrating, rename `Surface.copyTextAt` to `Surface.textAt` and
 `Column.copyText` to `Column.text`. Both retain their existing copy and
-error behavior. Add `try` to cell writes and fills that need a frame-owned
+error behavior. Replace the separate column and row arguments of the three
+text methods on `Surface`, the single-cell reads and writes, and `showCursor`
+with one position. The `TestSurface` helpers `cellText` and `expectCellText` take
+that same position. Add `try` to cell writes and fills that need a frame-owned
 copy, or use the corresponding borrowed method for stable input.
 
 ## Column Layout
@@ -173,7 +179,7 @@ const body_rect = chasen.Rect{
 var body = surface.child(body_rect);
 
 // Coordinates inside the child are local: (0, 0) is the top-left cell of body.
-_ = body.borrowTextAt(0, 0, "local coordinates", .{});
+_ = body.borrowTextAt(.{ .col = 0, .row = 0 }, "local coordinates", .{});
 ```
 
 Child surfaces make it possible to build app-local panels, lists, editors,

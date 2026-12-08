@@ -85,8 +85,16 @@ const App = struct {
     }
 
     pub fn view(self: *const App, sfc: *chasen.Surface) !void {
-        _ = sfc.borrowTextAt(0, 0, "Animated Feedback Example", .{ .bold = true });
-        _ = sfc.borrowTextAt(0, 1, "Space: pause/resume  r: reset  Esc: quit", .{ .fg = .gray });
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = 0 },
+            "Animated Feedback Example",
+            .{ .bold = true },
+        );
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = 1 },
+            "Space: pause/resume  r: reset  Esc: quit",
+            .{ .fg = .gray },
+        );
 
         // chasen-anim turns the app's monotonically increasing frame into an
         // index that wraps across the graphics preset's frame list. Spinner
@@ -116,8 +124,7 @@ const App = struct {
         // printAt formats into the frame arena before drawing, so this avoids
         // the short-lived buffer lifetime issue of allocPrint(...) + borrowTextAt(...).
         _ = try sfc.printAt(
-            0,
-            7,
+            .{ .col = 0, .row = 7 },
             .{ .dim = true },
             "frame: {d}  progress: {d}%  {s}",
             .{ self.frame_counter.frame, percent, status },

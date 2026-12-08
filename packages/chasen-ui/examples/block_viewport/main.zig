@@ -199,19 +199,28 @@ const App = struct {
         const body_row: u16 = 3;
         const body_height = bodyHeightFor(sfc.size());
 
-        _ = sfc.borrowTextAt(0, 0, "BlockViewport Example", .{ .bold = true });
-        _ = sfc.borrowTextAt(0, 1, "Up/Down/j/k: scroll  PageUp/PageDown: page  Esc: quit", .{ .fg = .gray });
+        _ = sfc.borrowTextAt(.{ .col = 0, .row = 0 }, "BlockViewport Example", .{ .bold = true });
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = 1 },
+            "Up/Down/j/k: scroll  PageUp/PageDown: page  Esc: quit",
+            .{ .fg = .gray },
+        );
 
         const block_defs = blockDefs();
 
         const range = self.viewport.range(&block_defs, body_height);
         const clamped_scroll = range.clamped_offset;
 
-        _ = try sfc.printAt(0, 2, .{ .fg = .gray }, "scroll {d}/{d}  total rows {d}", .{
-            clamped_scroll,
-            ui.BlockViewport.maxOffset(&block_defs, body_height),
-            range.total_height,
-        });
+        _ = try sfc.printAt(
+            .{ .col = 0, .row = 2 },
+            .{ .fg = .gray },
+            "scroll {d}/{d}  total rows {d}",
+            .{
+                clamped_scroll,
+                ui.BlockViewport.maxOffset(&block_defs, body_height),
+                range.total_height,
+            },
+        );
 
         var body = sfc.child(.{
             .col = 0,
@@ -253,13 +262,17 @@ fn drawBlock(surface: *chasen.Surface, block: Block, skip_rows: usize, max_rows:
         const row: u16 = @intCast(local_row);
 
         if (block_row == 0) {
-            _ = surface.borrowTextAt(0, row, block.title, .{ .bold = true, .fg = .{ .index = 14 } });
+            _ = surface.borrowTextAt(
+                .{ .col = 0, .row = row },
+                block.title,
+                .{ .bold = true, .fg = .{ .index = 14 } },
+            );
             continue;
         }
 
         const line_index = block_row - 1;
         if (line_index < block.lines.len) {
-            _ = surface.borrowTextAt(2, row, block.lines[line_index], .{});
+            _ = surface.borrowTextAt(.{ .col = 2, .row = row }, block.lines[line_index], .{});
         }
     }
 }

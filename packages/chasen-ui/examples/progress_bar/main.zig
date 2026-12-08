@@ -84,8 +84,8 @@ const App = struct {
     }
 
     pub fn view(self: *const App, sfc: *chasen.Surface) !void {
-        _ = sfc.borrowTextAt(0, 0, "ProgressBar Example", .{ .bold = true });
-        _ = sfc.borrowTextAt(0, 1, "r: reset  Esc: quit", .{ .fg = .gray });
+        _ = sfc.borrowTextAt(.{ .col = 0, .row = 0 }, "ProgressBar Example", .{ .bold = true });
+        _ = sfc.borrowTextAt(.{ .col = 0, .row = 1 }, "r: reset  Esc: quit", .{ .fg = .gray });
 
         const p = self.progress();
         // The child surface controls the visible bar width. With width 40,
@@ -103,8 +103,7 @@ const App = struct {
         // printAt formats into the frame arena before drawing, so this avoids
         // the short-lived buffer lifetime issue of allocPrint(...) + borrowTextAt(...).
         _ = try sfc.printAt(
-            0,
-            5,
+            .{ .col = 0, .row = 5 },
             .{ .dim = true },
             "{d}%  elapsed: {d:.1}s  {s}",
             .{ percent, elapsed_seconds, status },

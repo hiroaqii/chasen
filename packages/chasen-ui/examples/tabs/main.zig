@@ -44,8 +44,16 @@ const App = struct {
     }
 
     pub fn view(self: *const App, sfc: *chasen.Surface) !void {
-        _ = sfc.borrowTextAt(0, 0, "Tabs Example - component-owned active tab", .{ .bold = true });
-        _ = sfc.borrowTextAt(0, 1, "Left/Right: focus tab  Enter/Space: activate  Esc: quit", .{ .fg = .gray });
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = 0 },
+            "Tabs Example - component-owned active tab",
+            .{ .bold = true },
+        );
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = 1 },
+            "Left/Right: focus tab  Enter/Space: activate  Esc: quit",
+            .{ .fg = .gray },
+        );
 
         // Tabs stores focus and active index locally. The app reads activeIndex
         // and decides which panel content belongs below the tab strip.
@@ -56,25 +64,37 @@ const App = struct {
             .focused_active_style = .{ .bold = true, .fg = .{ .index = 2 } },
         });
 
-        _ = sfc.borrowTextAt(0, 5, "Panel", .{ .bold = true, .fg = .{ .index = 2 } });
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = 5 },
+            "Panel",
+            .{ .bold = true, .fg = .{ .index = 2 } },
+        );
         switch (self.tabs.activeIndex()) {
             0 => {
-                _ = sfc.borrowTextAt(0, 6, "System health: nominal", .{});
-                _ = sfc.borrowTextAt(0, 7, "Open work items: 4", .{});
+                _ = sfc.borrowTextAt(.{ .col = 0, .row = 6 }, "System health: nominal", .{});
+                _ = sfc.borrowTextAt(.{ .col = 0, .row = 7 }, "Open work items: 4", .{});
             },
             1 => {
-                _ = sfc.borrowTextAt(0, 6, "Owner: Platform", .{});
-                _ = sfc.borrowTextAt(0, 7, "Updated: today", .{});
+                _ = sfc.borrowTextAt(.{ .col = 0, .row = 6 }, "Owner: Platform", .{});
+                _ = sfc.borrowTextAt(.{ .col = 0, .row = 7 }, "Updated: today", .{});
             },
             2 => {
-                _ = sfc.borrowTextAt(0, 6, "09:30 build passed", .{});
-                _ = sfc.borrowTextAt(0, 7, "10:15 review requested", .{});
+                _ = sfc.borrowTextAt(.{ .col = 0, .row = 6 }, "09:30 build passed", .{});
+                _ = sfc.borrowTextAt(.{ .col = 0, .row = 7 }, "10:15 review requested", .{});
             },
             else => {},
         }
 
-        _ = sfc.borrowTextAt(0, 10, "Tabs owns focus and active index", .{ .dim = true });
-        _ = sfc.borrowTextAt(0, 11, "Panel meaning stays in app", .{ .dim = true });
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = 10 },
+            "Tabs owns focus and active index",
+            .{ .dim = true },
+        );
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = 11 },
+            "Panel meaning stays in app",
+            .{ .dim = true },
+        );
     }
 };
 

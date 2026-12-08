@@ -298,10 +298,10 @@ test "Modal frame view fills backdrop and draws dialog chrome" {
     }).?;
     frame_value.view();
 
-    try ts.expectCellText(0, 0, " ");
-    try ts.expectCellText(2, 0, "+");
-    try ts.expectCellText(4, 0, "M");
-    try std.testing.expect(ts.surface.readCell(0, 0).?.style.fg.eql(.gray));
+    try ts.expectCellText(.{ .col = 0, .row = 0 }, " ");
+    try ts.expectCellText(.{ .col = 2, .row = 0 }, "+");
+    try ts.expectCellText(.{ .col = 4, .row = 0 }, "M");
+    try std.testing.expect(ts.surface.readCell(.{ .col = 0, .row = 0 }).?.style.fg.eql(.gray));
 }
 
 test "Modal titleMaxWidthFor keeps title text before right border" {

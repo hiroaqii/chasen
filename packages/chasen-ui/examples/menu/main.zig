@@ -53,11 +53,19 @@ const App = struct {
     }
 
     pub fn view(self: *const App, sfc: *chasen.Surface) !void {
-        _ = sfc.borrowTextAt(0, 0, "Menu Example - app-owned command policy", .{ .bold = true });
-        _ = sfc.borrowTextAt(0, 1, "Up/Down: move  Enter/Space: activate  Esc: quit", .{ .fg = .gray });
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = 0 },
+            "Menu Example - app-owned command policy",
+            .{ .bold = true },
+        );
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = 1 },
+            "Up/Down: move  Enter/Space: activate  Esc: quit",
+            .{ .fg = .gray },
+        );
 
-        _ = sfc.borrowTextAt(2, 3, "Command", .{ .fg = .gray });
-        _ = sfc.borrowTextAt(20, 3, "Hint", .{ .fg = .gray });
+        _ = sfc.borrowTextAt(.{ .col = 2, .row = 3 }, "Command", .{ .fg = .gray });
+        _ = sfc.borrowTextAt(.{ .col = 20, .row = 3 }, "Hint", .{ .fg = .gray });
 
         var menu_area = sfc.child(.{ .col = 0, .row = 4, .width = 34, .height = 6 });
         self.menu.view(&menu_area, .{
@@ -65,16 +73,24 @@ const App = struct {
             .focused_style = .{ .bold = true, .fg = .{ .index = 14 } },
         });
 
-        _ = sfc.borrowTextAt(40, 4, "App screen", .{ .bold = true, .fg = .{ .index = 14 } });
-        _ = sfc.borrowTextAt(40, 5, "active", .{ .fg = .gray });
+        _ = sfc.borrowTextAt(
+            .{ .col = 40, .row = 4 },
+            "App screen",
+            .{ .bold = true, .fg = .{ .index = 14 } },
+        );
+        _ = sfc.borrowTextAt(.{ .col = 40, .row = 5 }, "active", .{ .fg = .gray });
         if (self.active_index) |index| {
-            _ = sfc.borrowTextAt(50, 5, menu_items[index].label, .{ .fg = .{ .index = 14 } });
+            _ = sfc.borrowTextAt(
+                .{ .col = 50, .row = 5 },
+                menu_items[index].label,
+                .{ .fg = .{ .index = 14 } },
+            );
         } else {
-            _ = sfc.borrowTextAt(50, 5, "None", .{ .dim = true });
+            _ = sfc.borrowTextAt(.{ .col = 50, .row = 5 }, "None", .{ .dim = true });
         }
 
-        _ = sfc.borrowTextAt(40, 7, "Menu owns focus only", .{ .dim = true });
-        _ = sfc.borrowTextAt(40, 8, "Activation stays in app", .{ .dim = true });
+        _ = sfc.borrowTextAt(.{ .col = 40, .row = 7 }, "Menu owns focus only", .{ .dim = true });
+        _ = sfc.borrowTextAt(.{ .col = 40, .row = 8 }, "Activation stays in app", .{ .dim = true });
     }
 };
 

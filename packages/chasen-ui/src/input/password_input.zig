@@ -73,14 +73,18 @@ pub const PasswordInput = struct {
         var cursor_col: u16 = 0;
         if (self.text().len == 0) {
             if (self.input.placeholder.len > 0) {
-                _ = surface.borrowTextAt(0, 0, self.input.placeholder, opts.placeholder_style);
+                _ = surface.borrowTextAt(
+                    .{ .col = 0, .row = 0 },
+                    self.input.placeholder,
+                    opts.placeholder_style,
+                );
             }
         } else {
             cursor_col = self.drawMask(surface, opts, width);
         }
 
         if (opts.show_cursor) {
-            surface.showCursor(cursor_col, 0);
+            surface.showCursor(.{ .col = cursor_col, .row = 0 });
         }
     }
 
@@ -92,7 +96,7 @@ pub const PasswordInput = struct {
         var col: u16 = 0;
         while (width - col >= mask_width) {
             _ = iter.next() orelse break;
-            _ = surface.borrowTextAt(col, 0, opts.mask, opts.style);
+            _ = surface.borrowTextAt(.{ .col = col, .row = 0 }, opts.mask, opts.style);
             col += mask_width;
         }
         return line.cursor_col;
