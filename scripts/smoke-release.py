@@ -27,7 +27,8 @@ CASES = {
     _ = pkg.anim.FrameCounter;
     _ = pkg.graphics.image.Dimensions;
     _ = pkg.graphics_chasen.pngPathLoader;
-    if (pkg.Surface != pkg.core.Surface) @compileError("mismatched core types");""",
+    if (pkg.Surface != pkg.core.Surface or pkg.Position != pkg.core.Position)
+        @compileError("mismatched core types");""",
     ),
 }
 

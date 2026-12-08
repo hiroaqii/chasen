@@ -102,6 +102,7 @@ test "the application package exposes its runtime and companion modules" {
         try std.testing.expect(@hasDecl(@This(), name));
     }
     try std.testing.expect(Position == core.Position and Position == surface.Position);
+    try std.testing.expect(Position == ui.MessageBlock.Point);
     try std.testing.expectEqual(@as(f32, 0.5), anim.progress(1, 2));
     try std.testing.expectEqualStrings("⠁", graphics.braille.glyph(1));
     _ = ui_graphics.LoadingIndicator;

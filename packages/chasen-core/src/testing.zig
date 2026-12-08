@@ -96,7 +96,11 @@ pub const TestSurface = struct {
     }
 
     /// Assert that one cell contains `expected`.
-    pub fn expectCellText(self: *const TestSurface, pos: surface_mod.Position, expected: []const u8) !void {
+    pub fn expectCellText(
+        self: *const TestSurface,
+        pos: surface_mod.Position,
+        expected: []const u8,
+    ) !void {
         try std.testing.expectEqualStrings(expected, self.cellText(pos));
     }
 
@@ -569,12 +573,16 @@ test "child Surface cell and cursor positions use local columns and rows" {
         try std.testing.expect(child.readCell(outside) == null);
         try child.writeCell(outside, original);
         child.writeCellBorrowed(outside, original);
+        try std.testing.expectError(error.OutOfMemory, child.textAt(outside, "x", .{}));
+        try std.testing.expectError(error.OutOfMemory, child.printAt(outside, .{}, "{s}", .{"x"}));
         child.showCursor(outside);
         try std.testing.expectEqual(cursor, ts.screen.cursor);
         try std.testing.expect(ts.screen.cursor_vis);
     }
     try std.testing.expectEqualStrings(" ", ts.cellText(.{ .col = 8, .row = 3 }));
     try std.testing.expectEqualStrings(" ", ts.cellText(.{ .col = 5, .row = 6 }));
+    try std.testing.expectEqualStrings(" ", ts.cellText(.{ .col = 9, .row = 3 }));
+    try ts.expectCellText(.{ .col = 5, .row = 7 }, " ");
 }
 
 test "child Surface text positions preserve the local start and right edge" {
@@ -680,7 +688,10 @@ test "borrowed cell draws allocate nothing and failed copies preserve every cell
     glyph[0] = 'q';
     try std.testing.expectError(error.OutOfMemory, ts.surface.fillAll(key));
     try std.testing.expectError(error.OutOfMemory, ts.surface.fill(right, key));
-    try std.testing.expectError(error.OutOfMemory, ts.surface.writeCell(.{ .col = 0, .row = 0 }, key));
+    try std.testing.expectError(
+        error.OutOfMemory,
+        ts.surface.writeCell(.{ .col = 0, .row = 0 }, key),
+    );
     const preserved = ts.surface.readCell(.{ .col = 0, .row = 0 }).?;
     try std.testing.expectEqualStrings("p", preserved.char.grapheme);
     try std.testing.expectEqual(previous.char.width, preserved.char.width);

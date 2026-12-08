@@ -676,6 +676,16 @@ test "Column stops wide text at insufficient width or height" {
     }
 }
 
+test "Position requires both u16 cell coordinates" {
+    const fields = @typeInfo(Position).@"struct";
+    try std.testing.expectEqual(2, fields.field_names.len);
+    try std.testing.expect(@FieldType(Position, "col") == u16);
+    try std.testing.expect(@FieldType(Position, "row") == u16);
+    inline for (fields.field_attrs) |field| {
+        try std.testing.expect(field.default_value_ptr == null);
+    }
+}
+
 test "Surface.size returns window dimensions" {
     var ts = try testSurface(12, 7);
     ts.bind();
@@ -1030,18 +1040,19 @@ test "Surface.scroll affects only the requested rect" {
     var ts = try testSurface(4, 4);
     ts.bind();
     defer ts.deinit();
+    const surface = &ts.surface;
 
-    try ts.surface.writeCell(.{ .col = 1, .row = 1 }, .{ .char = .{ .grapheme = "a" } });
-    try ts.surface.writeCell(.{ .col = 1, .row = 2 }, .{ .char = .{ .grapheme = "b" } });
-    try ts.surface.writeCell(.{ .col = 1, .row = 3 }, .{ .char = .{ .grapheme = "c" } });
-    try ts.surface.writeCell(.{ .col = 0, .row = 2 }, .{ .char = .{ .grapheme = "x" } });
+    try surface.writeCell(.{ .col = 1, .row = 1 }, .{ .char = .{ .grapheme = "a", .width = 1 } });
+    try surface.writeCell(.{ .col = 1, .row = 2 }, .{ .char = .{ .grapheme = "b", .width = 1 } });
+    try surface.writeCell(.{ .col = 1, .row = 3 }, .{ .char = .{ .grapheme = "c", .width = 1 } });
+    try surface.writeCell(.{ .col = 0, .row = 2 }, .{ .char = .{ .grapheme = "x", .width = 1 } });
 
-    ts.surface.scroll(.{ .col = 1, .row = 1, .width = 2, .height = 3 }, 1);
+    surface.scroll(.{ .col = 1, .row = 1, .width = 2, .height = 3 }, 1);
 
-    const unchanged = ts.surface.readCell(.{ .col = 0, .row = 2 }).?;
-    const row1 = ts.surface.readCell(.{ .col = 1, .row = 1 }).?;
-    const row2 = ts.surface.readCell(.{ .col = 1, .row = 2 }).?;
-    const row3 = ts.surface.readCell(.{ .col = 1, .row = 3 }).?;
+    const unchanged = surface.readCell(.{ .col = 0, .row = 2 }).?;
+    const row1 = surface.readCell(.{ .col = 1, .row = 1 }).?;
+    const row2 = surface.readCell(.{ .col = 1, .row = 2 }).?;
+    const row3 = surface.readCell(.{ .col = 1, .row = 3 }).?;
 
     try std.testing.expectEqualStrings("x", unchanged.char.grapheme);
     try std.testing.expectEqualStrings("b", row1.char.grapheme);
@@ -1070,16 +1081,17 @@ test "Surface.scroll clears rect when rows reaches height" {
     var ts = try testSurface(4, 4);
     ts.bind();
     defer ts.deinit();
+    const surface = &ts.surface;
 
-    try ts.surface.writeCell(.{ .col = 1, .row = 1 }, .{ .char = .{ .grapheme = "a" } });
-    try ts.surface.writeCell(.{ .col = 1, .row = 2 }, .{ .char = .{ .grapheme = "b" } });
-    try ts.surface.writeCell(.{ .col = 0, .row = 2 }, .{ .char = .{ .grapheme = "x" } });
+    try surface.writeCell(.{ .col = 1, .row = 1 }, .{ .char = .{ .grapheme = "a", .width = 1 } });
+    try surface.writeCell(.{ .col = 1, .row = 2 }, .{ .char = .{ .grapheme = "b", .width = 1 } });
+    try surface.writeCell(.{ .col = 0, .row = 2 }, .{ .char = .{ .grapheme = "x", .width = 1 } });
 
-    ts.surface.scroll(.{ .col = 1, .row = 1, .width = 2, .height = 2 }, 2);
+    surface.scroll(.{ .col = 1, .row = 1, .width = 2, .height = 2 }, 2);
 
-    const unchanged = ts.surface.readCell(.{ .col = 0, .row = 2 }).?;
-    const cleared_top = ts.surface.readCell(.{ .col = 1, .row = 1 }).?;
-    const cleared_bottom = ts.surface.readCell(.{ .col = 1, .row = 2 }).?;
+    const unchanged = surface.readCell(.{ .col = 0, .row = 2 }).?;
+    const cleared_top = surface.readCell(.{ .col = 1, .row = 1 }).?;
+    const cleared_bottom = surface.readCell(.{ .col = 1, .row = 2 }).?;
 
     try std.testing.expectEqualStrings("x", unchanged.char.grapheme);
     try std.testing.expectEqualStrings(" ", cleared_top.char.grapheme);
