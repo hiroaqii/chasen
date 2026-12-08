@@ -214,9 +214,9 @@ pub const ColumnList = struct {
 
         if (opts.show_cursor and focused_index >= range.start and focused_index < range.end) {
             const cursor_row: u16 = header_height + @as(u16, @intCast(focused_index - range.start));
-            if (cursor_row < size.height) surface.showCursor(
-                .{ .col = @min(body_col, size.width - 1), .row = cursor_row },
-            );
+            if (cursor_row < size.height) {
+                surface.showCursor(.{ .col = @min(body_col, size.width - 1), .row = cursor_row });
+            }
         }
     }
 };

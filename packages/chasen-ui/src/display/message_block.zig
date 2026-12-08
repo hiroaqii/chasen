@@ -54,16 +54,12 @@ pub const MessageBlock = struct {
     pub fn view(self: *const MessageBlock, surface: *chasen.Surface, opts: ViewOptions) void {
         if (opts.hide_cursor) surface.hideCursor();
         const layout_result = self.layout(surface.size());
-        if (layout_result.title) |point| _ = surface.borrowTextAt(
-            point,
-            self.title,
-            opts.title_style,
-        );
-        if (layout_result.message) |point| _ = surface.borrowTextAt(
-            point,
-            self.message,
-            opts.message_style,
-        );
+        if (layout_result.title) |point| {
+            _ = surface.borrowTextAt(point, self.title, opts.title_style);
+        }
+        if (layout_result.message) |point| {
+            _ = surface.borrowTextAt(point, self.message, opts.message_style);
+        }
     }
 
     /// Return how many rows this message occupies before clipping.

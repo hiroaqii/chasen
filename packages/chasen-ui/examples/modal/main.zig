@@ -45,7 +45,6 @@ const App = struct {
     }
 
     pub fn view(self: *const App, sfc: *chasen.Surface) !void {
-        const size = sfc.size();
         _ = sfc.borrowTextAt(
             .{ .col = 0, .row = 0 },
             "Modal Example - app-owned visibility",
@@ -73,7 +72,11 @@ const App = struct {
             .{ .dim = true },
         );
 
-        if (!self.show_modal) return;
+        if (self.show_modal) try self.drawDialog(sfc);
+    }
+
+    fn drawDialog(self: *const App, sfc: *chasen.Surface) !void {
+        const size = sfc.size();
 
         const modal_opts = ui.Modal.ViewOptions{
             .dialog_width = @min(size.width, 56),

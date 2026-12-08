@@ -78,7 +78,18 @@ const App = struct {
             });
         }
 
-        const activity_body = self.accordion.bodyRect(&accordion_area, 2);
+        self.drawActivity(&accordion_area);
+
+        const footer_row = size.height -| 1;
+        _ = sfc.borrowTextAt(
+            .{ .col = 0, .row = footer_row },
+            "Collapsed sections still reserve no body rows; the app decides when that changes.",
+            .{ .dim = true },
+        );
+    }
+
+    fn drawActivity(self: *const App, accordion_area: *chasen.Surface) void {
+        const activity_body = self.accordion.bodyRect(accordion_area, 2);
         if (activity_body.height > 0) {
             var activity_body_area = accordion_area.child(.{
                 .col = activity_body.col + 2,
@@ -106,13 +117,6 @@ const App = struct {
                 );
             }
         }
-
-        const footer_row = size.height -| 1;
-        _ = sfc.borrowTextAt(
-            .{ .col = 0, .row = footer_row },
-            "Collapsed sections still reserve no body rows; the app decides when that changes.",
-            .{ .dim = true },
-        );
     }
 };
 

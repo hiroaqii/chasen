@@ -65,7 +65,6 @@ const App = struct {
     }
 
     pub fn view(self: *const App, sfc: *chasen.Surface) !void {
-        const size = sfc.size();
         _ = sfc.borrowTextAt(
             .{ .col = 0, .row = 0 },
             "Overlay Example - picker popup",
@@ -102,7 +101,11 @@ const App = struct {
             .{ .dim = true },
         );
 
-        if (!self.picker_open) return;
+        if (self.picker_open) self.drawPicker(sfc);
+    }
+
+    fn drawPicker(self: *const App, sfc: *chasen.Surface) void {
+        const size = sfc.size();
 
         var overlay = ui.Overlay.frame(sfc, .{
             .size = .{ .width = @min(size.width, 32), .height = @min(size.height, 10) },

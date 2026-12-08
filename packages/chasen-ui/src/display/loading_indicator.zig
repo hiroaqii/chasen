@@ -49,12 +49,13 @@ pub const LoadingIndicator = struct {
                 });
             }
         }
-        if (self.label.len > 0 and dims.height < available.height)
+        if (self.label.len > 0 and dims.height < available.height) {
             _ = surface.borrowTextAt(
                 .{ .col = 0, .row = dims.height },
                 self.label,
                 opts.label_style,
             );
+        }
     }
 };
 
